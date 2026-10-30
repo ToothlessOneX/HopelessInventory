@@ -89,7 +89,7 @@ class T {
 
     // ---- screens
     C(Layout.SurfaceIndex("Cockpit [Inventory:2]") == 2 && Layout.SurfaceIndex("LCD [Inventory]") == 0 && Layout.SurfaceIndex("x [Inventory:abc]") == 0, "surface index from the name");
-    C(Layout.PageFor("LCD [Inventory] Quotas", 0) == 1 && Layout.PageFor("LCD [Inventory] production", 0) == 2 && Layout.PageFor("LCD [Inventory]", 7) == 1 && Layout.PageFor("x [Inventory] Ledger", 0) == 3 && Layout.PageFor("x [Inventory] Plan", 0) == 4 && Layout.PageFor("x [Inventory] Graph", 0) == 5, "fixed pages by name (incl. LEDGER, PLAN, GRAPH), others rotate over 6 pages");
+    C(Layout.PageFor("LCD [Inventory] Quotas", 0) == 1 && Layout.PageFor("LCD [Inventory] production", 0) == 2 && Layout.PageFor("LCD [Inventory]", 9) == 1 && Layout.PageFor("x [Inventory] Ledger", 0) == 3 && Layout.PageFor("x [Inventory] Plan", 0) == 4 && Layout.PageFor("x [Inventory] Graph", 0) == 5 && Layout.PageFor("x [Inventory] Bases", 0) == 6 && Layout.PageFor("x [Inventory] Stats", 0) == 7, "fixed pages by name (incl. LEDGER, PLAN, GRAPH), others rotate over 8 pages");
     Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAIL");
   }
 }

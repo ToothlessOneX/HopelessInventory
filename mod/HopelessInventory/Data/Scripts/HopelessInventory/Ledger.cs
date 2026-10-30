@@ -24,7 +24,7 @@ namespace HopelessInventory
             public string KindName()
             {
                 return Kind == 'S' ? "sorted" : Kind == 'R' ? "to refinery" : Kind == 'F' ? "fuel" : Kind == 'Q' ? "queued" : Kind == 'I' ? "ice" : Kind == 'A' ? "ammo" : Kind == 'B' ? "bottle" : Kind == 'G' ? "gravel out"
-                    : Kind == 'U' ? "unloaded" : Kind == 'L' ? "loaded" : Kind == 'D' ? "to disassembly" : Kind == 'K' ? "locker" : "?";
+                    : Kind == 'U' ? "unloaded" : Kind == 'L' ? "loaded" : Kind == 'D' ? "to disassembly" : Kind == 'K' ? "locker" : Kind == 'T' ? "trash out" : "?";
             }
             public string Text()
             {
@@ -118,6 +118,38 @@ namespace HopelessInventory
             var c = new Dictionary<string, int>();
             foreach (var s in m_samples) foreach (var k in s.Stock.Keys) { int n; c.TryGetValue(k, out n); c[k] = n + 1; }
             var l = new List<string>(c.Keys); l.Sort((a, b) => c[b] != c[a] ? c[b].CompareTo(c[a]) : string.CompareOrdinal(a, b)); return l;
+        }
+
+        /// Shift report: made, mined, used per hour over the window, and what runs out first. PURE.
+        public List<string> Report(string baseName, Func<string, double> stockOf)
+        {
+            var o = new List<string>();
+            o.Add(baseName + ": the last " + (WindowHours * 60).ToString("0") + " min");
+            if (WindowHours < 2.0 / 60) { o.Add("measuring (needs 2 minutes)"); return o; }
+            var made = new List<KeyValuePair<string, double>>(); var mined = new List<KeyValuePair<string, double>>(); var used = new List<KeyValuePair<string, double>>();
+            string first = null; double firstH = double.PositiveInfinity;
+            var keys = new HashSet<string>(In.Keys); keys.UnionWith(Out.Keys);
+            foreach (var k in keys)
+            {
+                double i, ou; if (!Rate(k, out i, out ou)) continue;
+                string t = Items.TypeOf(k); double net = i - ou;
+                if (t == "Component" && net > 0) made.Add(new KeyValuePair<string, double>(k, net));
+                else if (t == "Ore" && net > 0) mined.Add(new KeyValuePair<string, double>(k, net));
+                if ((t == "Ingot" || t == "Component" || t == "Gas" || t == "AmmoMagazine") && net < 0) used.Add(new KeyValuePair<string, double>(k, -net));
+                double l = Lasts(stockOf(k), i, ou); if (l < firstH) { firstH = l; first = k; }
+            }
+            o.Add("made per hour: " + List(made, false));
+            o.Add("mined per hour: " + List(mined, true));
+            o.Add("used per hour: " + List(used, true));
+            o.Add(first == null ? "nothing runs out at this rate" : "runs out first: " + Items.Display(first) + " in " + Layout.Hours(firstH));
+            return o;
+        }
+        static string List(List<KeyValuePair<string, double>> l, bool kg)
+        {
+            if (l.Count == 0) return "-";
+            l.Sort((a, b) => b.Value.CompareTo(a.Value)); var o = new List<string>();
+            for (int i = 0; i < l.Count && i < 4; i++) o.Add(Items.Display(l[i].Key) + " " + (kg && Items.TypeOf(l[i].Key) != "Component" ? (Items.TypeOf(l[i].Key) == "Gas" ? Layout.Count(l[i].Value) + " L" : Layout.Kg(l[i].Value)) : Layout.Count(l[i].Value)));
+            return string.Join(", ", o) + (l.Count > 4 ? " (+" + (l.Count - 4) + ")" : "");
         }
 
         /// The ledger as CSV for a spreadsheet: the events, then IN / OUT per hour and how long stock lasts. PURE.

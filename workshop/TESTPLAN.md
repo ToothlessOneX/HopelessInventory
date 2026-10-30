@@ -1,4 +1,4 @@
-# Hopeless Inventory v0.6.0 -- in-game test plan
+# Hopeless Inventory v0.7.0 -- in-game test plan
 
 Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refineries, a reactor, an LCD.
 
@@ -59,3 +59,17 @@ Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refinerie
 45. GRAPH page after 5+ minutes. PASS: a line for uranium (and gas, busiest items); touch < > changes the item.
 46. "/hinv export". PASS: chat names the file; it is in the world's Storage folder and opens in a spreadsheet.
 47. Two "Ore A [Ore]" / "Ore B [Ore]" boxes, all ore in A. PASS: within ~20 s both are about equally full; it stops moving.
+
+## v0.7.0
+48. K menu on the manager. PASS: under "Hopeless Inventory": a quota list, Quota - / + / Urgent / Add, then an on/off box or slider per setting. Untick "Sort": Custom Data shows Sort=false; sorting stops. Move a slider: the number changes in Custom Data.
+49. Pick Motor in the list, "Urgent on / off". PASS: Custom Data Motor=...!; the list shows "!"; with other orders queued, the motor order goes in at the front of the assembler queue.
+50. Type "thrust" in Add quota, press Add. PASS: Thrust=5 in [Quotas]; notice "Quota added".
+51. Box "Drop [Pickup]" near you. Chat "/hinv get 20 steel". PASS: 20 steel plates in that box; chat "sent 20 SteelPlate to 'Drop [Pickup]' (N m)". At a [Locker]: they go into your inventory. Multiplayer client: the answer comes from the server.
+52. A second base with a manager and an antenna, both antennas broadcasting with range over the distance. PASS: BASES shows it with distance, cargo, stock. Turn one antenna's range down below the distance: it goes away.
+53. Tanks above 95 %. PASS: generators switch off, log "ice saver ... generator(s) off", PLAN "ice saver: ...". Use gas until below 60 %: they come on again.
+54. STATS page after 3+ minutes with refineries working. PASS: busy %, waiting %, "... Iron Ingot/h (ore .../h)". A refinery with no ore shows 0 % busy.
+55. [Profile:Miner] / Ingot/Uranium=20 in the manager's Custom Data; base connector "Dock [Miner]"; dock a ship there. PASS: it gets 20 kg uranium.
+56. [Trash] / Ore/Scrap and a connector "Out [Eject]". Put scrap in cargo. PASS: it goes out through the connector; RECENT "trash out ...".
+57. Make an alert happen (e.g. fill cargo). PASS: a red notice on screen and a chat line, once per alert.
+58. "/hinv report". PASS: 5 chat lines (made, mined, used per hour, runs out first). Set ReportMinutes=1: one comes each game minute.
+59. Medical room with its power off. PASS: PLAN LIFE SUPPORT "not working (Medical Room)", alert "LIFE SUPPORT: ...".

@@ -1,4 +1,4 @@
-Hopeless Inventory v0.6.0 by David Mulkey (Hopeless Engineering)
+Hopeless Inventory v0.7.0 by David Mulkey (Hopeless Engineering)
 Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 
 Block: "Inventory Manager" (large and small grid). Build one on the ship or base. Everything is ON by default.
@@ -94,6 +94,32 @@ v0.6.0
 - BALANCE: boxes with the same tag are kept equally full (within 5 %).
 - Pages are now INVENTORY / QUOTAS / PRODUCTION / LEDGER / PLAN / GRAPH. Put PLAN or GRAPH in a screen's name to keep one.
 
+v0.7.0
+- TERMINAL: every setting is an on/off box or a slider in the manager's terminal (K menu). Quotas: a list with
+  "Quota -", "Quota +", "Urgent on / off", and "Add quota" (type an item name). They write Custom Data for you.
+- URGENT QUOTAS: Motor=50! in [Quotas] (or "Urgent on / off"). Urgent items are planned first (ingots go to them
+  first) and go to the FRONT of the assembler queue.
+- REQUEST: chat "/hinv get 50 steel plate". The nearest manager you have access to (within 1 km) sends it to the
+  nearest box named [Pickup], or into your own inventory if you stand at a [Locker]. No number = 1.
+- BASES page: your other bases and ships with a working manager, if they are in two-way radio range (each side's
+  biggest broadcasting antenna covers the distance) or laser-linked. Relays are not followed. Look only.
+- ICE SAVER: O2/H2 generators are switched OFF when every gas that has tanks is at IceSaverHigh % (95), and ON again
+  when one is below IceSaverLow % (60). Only the generators the mod switched off are switched on again (kept over a save).
+  NOTE: while they are off they make no gas and do not refill bottles; the tanks do that.
+- STATS page: each refinery and assembler, most waiting first: busy %, waiting % (on, has work, not making),
+  and what it made per hour (measured from its output inventory); refineries also show the ore per hour.
+- SHIP PROFILES: in the manager's Custom Data, [Profile:Miner] with lines like Ingot/Uranium=20. A ship docked to a
+  base connector named "Dock 1 [Miner]" gets that list (with its own [Load] list and welder feed).
+- TRASH: a [Trash] list in the manager's Custom Data (one item per line, e.g. Ore/Scrap). Those items always go out
+  through [Eject] connectors.
+- HUD ALERTS: a new alert shows on your screen and in chat, if you have access and are within HudAlertRange m (2000).
+- SHIFT REPORT: every ReportMinutes (60) in chat, and on "/hinv report": made, mined and used per hour, and what
+  runs out first.
+- LIFE SUPPORT: medical rooms and survival kits are checked: working (power), and oxygen in tanks or from a working
+  generator. PLAN page line; alerts "LIFE SUPPORT: ...". Measured: medical rooms have no inventory, so there is
+  nothing to stock in them; they take gas through the conveyors. Medkits and powerkits go in a [Locker] list.
+- Pages: INVENTORY / QUOTAS / PRODUCTION / LEDGER / PLAN / GRAPH / BASES / STATS.
+
 Settings: the manager's Custom Data. It writes every setting the first time. DockedShips=false: ships docked
 by connector are not sorted (they may belong to someone else); set it true to include them.
 
@@ -101,6 +127,8 @@ Probes: the block's detail panel (terminal), the screen footer, chat "/hinv" (co
 load, disassembly, touch and network), log lines "[HopelessInventory]".
 
 Settings added since v0.2 (all ON by default): Ice, Ammo, Bottles, Gravel, Alerts, Unload, Restock, BuildList,
-Disassemble, Touch, Locker, WelderFeed, PowerGuard, Balance, Gas; numbers IceFill 50, AmmoFill 50, GravelEject 90,
-CargoAlert 90, FuelAlertHours 1, TouchReach 10, LockerReach 4, PowerLow 15, PowerResume 30, GasAlert 20.
-Chat: /hinv, /hinv ledger, /hinv find <text>, /hinv conveyors, /hinv export.
+Disassemble, Touch, Locker, WelderFeed, PowerGuard, Balance, Gas, Request, Bases, IceSaver, Stats, Trash, HudAlerts,
+Report, LifeSupport; numbers IceFill 50, AmmoFill 50, GravelEject 90,
+CargoAlert 90, FuelAlertHours 1, TouchReach 10, LockerReach 4, PowerLow 15, PowerResume 30, GasAlert 20, IceSaverHigh 95, IceSaverLow 60,
+HudAlertRange 2000, ReportMinutes 60.
+Chat: /hinv, /hinv ledger, /hinv find <text>, /hinv conveyors, /hinv export, /hinv get <n> <item>, /hinv report.

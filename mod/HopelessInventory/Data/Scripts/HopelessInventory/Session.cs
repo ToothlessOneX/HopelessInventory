@@ -19,7 +19,7 @@ namespace HopelessInventory
         static readonly List<InventoryManager> s_all = new List<InventoryManager>();
         public static bool IsServer = true;
         public static List<InventoryManager> All { get { return s_all; } }
-        public const char MsgQuota = 'Q', MsgGuard = 'G', MsgLedger = 'L';
+        public const char MsgQuota = 'Q', MsgGuard = 'G', MsgLedger = 'L', MsgRequest = 'R', MsgReply = 'M';
         static int s_tick; public static int Sent, Received, BadPackets;
         static bool s_net;
 
@@ -101,6 +101,25 @@ namespace HopelessInventory
             catch (Exception e) { Credit.Log("outline draw error: " + e.Message); ClearMarks(); }
         }
 
+        /// Server: an item request from a player. The nearest active manager (within 1 km) the player has access to serves it.
+        public static int RequestsRefused;
+        static string Serve(IMyPlayer p, string text)
+        {
+            double amount; string term;
+            if (!Request.Parse(text, out amount, out term)) return "use: /hinv get 50 steel plate";
+            if (p.Character == null) return "no character";
+            InventoryManager best = null; double bd = 1000;
+            foreach (var m in s_all)
+            {
+                if (m.Block == null || m.Block.Closed || !m.Active || !m.Cfg.Request || !m.Block.HasPlayerAccess(p.IdentityId)) continue;
+                double d = VRageMath.Vector3D.Distance(p.Character.WorldMatrix.Translation, m.Block.WorldMatrix.Translation);
+                if (d < bd) { bd = d; best = m; }
+            }
+            if (best == null) { RequestsRefused++; return "no manager you can use within 1 km"; }
+            try { string r = best.ServeRequest(p, amount, term); Credit.Log("request from " + p.DisplayName + " '" + text + "': " + r); return r; }
+            catch (Exception e) { Credit.Log("request failed: " + e); return "failed: " + e.Message; }
+        }
+
         // ---------------- network ----------------
         static byte[] Pack(char kind, long id, string body)
         {
@@ -131,6 +150,7 @@ namespace HopelessInventory
                 long id; if (a != 1 || b < 0 || !long.TryParse(t.Substring(a + 1, b - a - 1), out id)) { BadPackets++; return; }
                 char kind = t[0]; string body = t.Substring(b + 1);
                 Received++;
+                if (kind == MsgReply && !IsServer && fromServer) { MyAPIGateway.Utilities.ShowMessage("Request", body); return; }
                 if (kind == MsgLedger && !IsServer && fromServer)
                 {
                     foreach (var m in s_all) if (m.Block != null && m.Block.EntityId == id) m.RemoteLedger(body);
@@ -140,6 +160,12 @@ namespace HopelessInventory
                 long identity = MyAPIGateway.Players.TryGetIdentityId(sender);
                 if (identity == 0) { BadPackets++; return; }
                 if (kind == MsgGuard) InvTouch.ServerGuard(identity, body == "1", s_tick);
+                else if (kind == MsgRequest)
+                {
+                    var pl = new List<IMyPlayer>(); MyAPIGateway.Players.GetPlayers(pl, x => x.SteamUserId == sender);
+                    string r = pl.Count > 0 ? Serve(pl[0], body) : "no player";
+                    MyAPIGateway.Multiplayer.SendMessageTo(Credit.Channel, Pack(MsgReply, 0, r), sender); Sent++;
+                }
                 else if (kind == MsgQuota)
                 {
                     int n = body.IndexOf('\n'); int sign;
@@ -186,6 +212,17 @@ namespace HopelessInventory
                 if (blocks.Count > 0) MyAPIGateway.Utilities.ShowMessage("Find", blocks.Count + " box(es) outlined in green with GPS markers for 60 s");
                 return;
             }
+            if (parts.Length >= 2 && parts[1].Equals("get", StringComparison.OrdinalIgnoreCase))
+            {
+                if (IsServer) { var p = MyAPIGateway.Session.Player; MyAPIGateway.Utilities.ShowMessage("Request", p == null ? "no player" : Serve(p, text)); }
+                else { Send(MsgRequest, 0, text); MyAPIGateway.Utilities.ShowMessage("Request", "asked the server..."); }
+                return;
+            }
+            if (parts.Length >= 2 && parts[1].Equals("report", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var m in s_all) if (m.Block != null && (m.Active || s_all.Count == 1)) m.PrintReport();
+                return;
+            }
             if (parts.Length >= 2 && parts[1].Equals("conveyors", StringComparison.OrdinalIgnoreCase))
             {
                 var blocks = new List<IMyTerminalBlock>();
@@ -216,6 +253,7 @@ namespace HopelessInventory
             }
             MyAPIGateway.Utilities.ShowMessage("Inventory", Credit.Banner() + ": " + s_all.Count + " manager(s) on this machine; moved " + InventoryManager.TotalMoves
                 + ", queued " + InventoryManager.TotalOrders + ", blocked " + InventoryManager.TotalBlocked + ", screen frames " + Screens.Frames + ", alerts " + InventoryManager.AlertsRaised
+                + "; requests " + InventoryManager.Requests + " (" + RequestsRefused + " refused), ice saves " + InventoryManager.IceSaves + ", trashed " + InventoryManager.Trashed + ", HUD alerts " + InventoryManager.HudShown + ", reports " + InventoryManager.Reports + ", terminal writes " + Terminal.Writes
                 + "; locker gives " + InventoryManager.LockerGives + ", balance moves " + InventoryManager.Balances + ", power pauses " + InventoryManager.PowerPauses + ", outlined " + Outlined
                 + "; unloads " + InventoryManager.TotalUnloads + ", loads " + InventoryManager.TotalLoads + ", disassembled " + InventoryManager.TotalDisassembled);
             MyAPIGateway.Utilities.ShowMessage("Inventory", InvTouch.Stats() + "; network sent " + Sent + ", received " + Received + " (ledger pages " + InventoryManager.LedgerPackets + "), bad " + BadPackets);

@@ -1,5 +1,5 @@
 // Hopeless Inventory -- writes the screen sprites from the real Layout code; raster3.py turns them into PNGs.
-using System; using System.IO; using System.Collections.Generic; using System.Globalization; using VRageMath; using VRage.Game.GUI.TextPanel; using HopelessInventory;
+using System; using System.Linq; using System.IO; using System.Collections.Generic; using System.Globalization; using VRageMath; using VRage.Game.GUI.TextPanel; using HopelessInventory;
 class S {
   static CultureInfo inv = CultureInfo.InvariantCulture;
   static void Dump(string name, View v, RectangleF vp, int page, TouchUi ui = null) {
@@ -64,6 +64,19 @@ class S {
     var u7 = new TouchUi { Page = 5 }; Dump("pb_graph", v, pb, 5, u7);
     var u8 = new TouchUi { Page = 5, Graph = 1 }; Dump("pb_graph2", v, pb, 5, u8);
     Dump("lcd_plan", v, lcd, 4);
+    // v0.7: BASES (through the real wire), STATS (real Throughput over one simulated hour), PLAN with life support
+    var srv = new View(); srv.Bases.Add(new View.Row { Name = "Moon Base", Have = 0.62, Target = 41200, Text = "ore 12 t, ingots 4.0 t, parts 8200, U 31.0h", Key = "" });
+    srv.Bases.Add(new View.Row { Name = "Drill Rig 2", Have = 0.96, Target = 3800, Text = "ore 54 t, ingots 0 kg, parts 120 (laser)", Key = "CARGO 96% FULL" });
+    v.ApplyLedgerWire(srv.LedgerWire());
+    string[] names = { "Refinery 1", "Refinery 2", "Basic Refinery", "Assembler 1", "Assembler 2" }; double[] busy = { 0.95, 0.7, 0.3, 0.8, 0.4 }, wait = { 0, 0.2, 0.6, 0.1, 0.5 };
+    string[] made = { "Ingot/Iron", "Ingot/Nickel", "Ingot/Silicon", "Component/SteelPlate", "Component/Motor" }; double[] rate = { 1400, 260, 90, 120, 35 };
+    for (int b = 0; b < names.Length; b++) { var tp = new Throughput(); var rnd = new Random(b);
+      for (int k = 0; k < 2160; k++) { double t = k * 100 / 60.0; double x = rnd.NextDouble(); tp.Sample(t, x < busy[b], x >= busy[b] && x < busy[b] + wait[b]); if (k % 36 == 0) tp.Made(t, made[b], rate[b] / 60); }
+      var ph = new Dictionary<string, double>(); tp.PerHour(2159 * 100 / 60.0, ph); var kv = ph.First();
+      v.Stats.Add(new View.Row { Name = names[b], Have = tp.BusyPct, Target = tp.WaitPct, Text = (made[b].StartsWith("Ingot") ? Layout.Kg(kv.Value) : Layout.Count(kv.Value)) + " " + Items.Display(kv.Key) + "/h" + (made[b] == "Ingot/Iron" ? " (ore " + Layout.Kg(kv.Value / 0.7) + "/h)" : "") }); }
+    v.Stats.Sort((a1, b1) => b1.Target.CompareTo(a1.Target));
+    v.FillPlan(bill, 412, 1, true, 63, 4, 0, true, 15, 30, 2, 41, new List<string>(), "2 med rooms, 1 survival kit: working; O2 18%, H2 42%", "ice saver: 3 generator(s) off, tanks full");
+    Dump("pb_bases", v, pb, 6, new TouchUi { Page = 6 }); Dump("pb_stats", v, pb, 7, new TouchUi { Page = 7 }); Dump("pb_plan7", v, pb, 4, new TouchUi { Page = 4 }); Dump("lcd_stats", v, lcd, 7);
     var sb = new View { Ship = "Hopeless Base", State = "STANDBY", Note = "another manager runs this ship" }; Dump("pb_standby", sb, pb, 0);
   }
 }

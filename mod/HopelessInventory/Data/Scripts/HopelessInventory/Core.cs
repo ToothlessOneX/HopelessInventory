@@ -14,7 +14,7 @@ namespace HopelessInventory
     public static class Items
     {
         public static readonly string[] CatTag = { "[Ore]", "[Ice]", "[Ingot]", "[Component]", "[Tool]", "[Ammo]", "[Bottle]", "[Misc]", "[Gravel]" };
-        public const string EjectTag = "[Eject]", AlertTag = "[Alert]", DisassembleTag = "[Disassemble]", NoUnloadTag = "[NoUnload]", LockerTag = "[Locker]";
+        public const string EjectTag = "[Eject]", AlertTag = "[Alert]", DisassembleTag = "[Disassemble]", NoUnloadTag = "[NoUnload]", LockerTag = "[Locker]", PickupTag = "[Pickup]";
         public const string LockTag = "[Lock]", NoAutoTag = "[NoAuto]", ScreenTag = "[Inventory]";
 
         public static string Key(string typeId, string subtype)
@@ -96,7 +96,11 @@ namespace HopelessInventory
     {
         public bool Sort = true, Quotas = true, Refineries = true, Reactors = true, Screens = true, DockedShips = false,
             Ice = true, Ammo = true, Bottles = true, Gravel = true, Alerts = true, Unload = true, Restock = true, BuildList = true, Disassemble = true, Touch = true,
-            Locker = true, WelderFeed = true, PowerGuard = true, Balance = true, Gas = true;
+            Locker = true, WelderFeed = true, PowerGuard = true, Balance = true, Gas = true,
+            Request = true, Bases = true, IceSaver = true, Stats = true, Trash = true, HudAlerts = true, Report = true, LifeSupport = true;
+        public double IceSaverHigh = 95, IceSaverLow = 60, HudAlertRange = 2000, ReportMinutes = 60;
+        public readonly HashSet<string> Urgent = new HashSet<string>();   // quotas written Motor=50!
+        public readonly List<string> TrashList = new List<string>();      // [Trash]: item keys always thrown out
         public double PowerLow = 15, PowerResume = 30, GasAlert = 20, LockerReach = 4;
         public double TouchReach = 10;
         public double FuelLarge = 50, FuelSmall = 10, RefineryFill = 50, QueueBatch = 100, IceFill = 50, AmmoFill = 50, GravelEjectAt = 90, CargoAlert = 90, FuelAlertHours = 1;
@@ -162,6 +166,18 @@ namespace HopelessInventory
                         case "powerguard": if (Bool(v, out b)) c.PowerGuard = b; else c.Problems.Add("PowerGuard: " + v); break;
                         case "balance": if (Bool(v, out b)) c.Balance = b; else c.Problems.Add("Balance: " + v); break;
                         case "gas": if (Bool(v, out b)) c.Gas = b; else c.Problems.Add("Gas: " + v); break;
+                        case "request": if (Bool(v, out b)) c.Request = b; else c.Problems.Add("Request: " + v); break;
+                        case "bases": if (Bool(v, out b)) c.Bases = b; else c.Problems.Add("Bases: " + v); break;
+                        case "icesaver": if (Bool(v, out b)) c.IceSaver = b; else c.Problems.Add("IceSaver: " + v); break;
+                        case "stats": if (Bool(v, out b)) c.Stats = b; else c.Problems.Add("Stats: " + v); break;
+                        case "trash": if (Bool(v, out b)) c.Trash = b; else c.Problems.Add("Trash: " + v); break;
+                        case "hudalerts": if (Bool(v, out b)) c.HudAlerts = b; else c.Problems.Add("HudAlerts: " + v); break;
+                        case "report": if (Bool(v, out b)) c.Report = b; else c.Problems.Add("Report: " + v); break;
+                        case "lifesupport": if (Bool(v, out b)) c.LifeSupport = b; else c.Problems.Add("LifeSupport: " + v); break;
+                        case "icesaverhigh": if (Num(v, 1, 100, out d)) c.IceSaverHigh = d; else c.Problems.Add("IceSaverHigh: " + v); break;
+                        case "icesaverlow": if (Num(v, 0, 100, out d)) c.IceSaverLow = d; else c.Problems.Add("IceSaverLow: " + v); break;
+                        case "hudalertrange": if (Num(v, 0, 1e7, out d)) c.HudAlertRange = d; else c.Problems.Add("HudAlertRange: " + v); break;
+                        case "reportminutes": if (Num(v, 0, 10000, out d)) c.ReportMinutes = d; else c.Problems.Add("ReportMinutes: " + v); break;
                         case "powerlow": if (Num(v, 0, 100, out d)) c.PowerLow = d; else c.Problems.Add("PowerLow: " + v); break;
                         case "powerresume": if (Num(v, 0, 100, out d)) c.PowerResume = d; else c.Problems.Add("PowerResume: " + v); break;
                         case "gasalert": if (Num(v, 0, 100, out d)) c.GasAlert = d; else c.Problems.Add("GasAlert: " + v); break;
@@ -182,15 +198,22 @@ namespace HopelessInventory
                 }
                 else if (sec == "Quotas")
                 {
-                    int e = l.IndexOf('='); double d;
-                    if (e < 0 || !Num(l.Substring(e + 1).Trim(), 0, 1e9, out d)) { c.Problems.Add("quota line: " + l); continue; }
-                    c.Quota.Add(new KeyValuePair<string, double>(Items.QuotaKey(l.Substring(0, e)), d));
+                    int e = l.IndexOf('='); double d; string val = e < 0 ? "" : l.Substring(e + 1).Trim(); bool urgent = val.EndsWith("!");
+                    if (urgent) val = val.Substring(0, val.Length - 1).Trim();
+                    if (e < 0 || !Num(val, 0, 1e9, out d)) { c.Problems.Add("quota line: " + l); continue; }
+                    string qk = Items.QuotaKey(l.Substring(0, e));
+                    c.Quota.Add(new KeyValuePair<string, double>(qk, d)); if (urgent) c.Urgent.Add(qk);
                 }
                 else if (sec == "Max")
                 {
                     int e = l.IndexOf('='); double d;
                     if (e < 0 || !Num(l.Substring(e + 1).Trim(), 0, 1e9, out d)) { c.Problems.Add("max line: " + l); continue; }
                     c.Max.Add(new KeyValuePair<string, double>(Items.QuotaKey(l.Substring(0, e)), d));
+                }
+                else if (sec == "Trash")
+                {
+                    int e = l.IndexOf('='); string name = (e < 0 ? l : l.Substring(0, e)).Trim();
+                    if (name.Length > 0) c.TrashList.Add(Items.QuotaKey(name));
                 }
                 else if (sec == "OrePriority")
                 {
@@ -238,6 +261,22 @@ namespace HopelessInventory
             sb.Append("Balance=").Append(Balance).Append('\n');
             sb.Append("# Gas: hydrogen and oxygen tank levels on the PLAN page; alert below GasAlert %.\n");
             sb.Append("Gas=").Append(Gas).Append('\n').Append("GasAlert=").Append(GasAlert.ToString(Inv)).Append('\n');
+            sb.Append("# Request: chat /hinv get 50 steel -> a box named [Pickup] near you (or your inventory at a [Locker]).\n");
+            sb.Append("Request=").Append(Request).Append('\n');
+            sb.Append("# Bases: the BASES page shows your other bases with a manager in two-way antenna range (or laser-linked).\n");
+            sb.Append("Bases=").Append(Bases).Append('\n');
+            sb.Append("# IceSaver: O2/H2 generators OFF when every gas has tanks at IceSaverHigh %, ON again below IceSaverLow %.\n");
+            sb.Append("IceSaver=").Append(IceSaver).Append('\n').Append("IceSaverHigh=").Append(IceSaverHigh.ToString(Inv)).Append('\n').Append("IceSaverLow=").Append(IceSaverLow.ToString(Inv)).Append('\n');
+            sb.Append("# Stats: the STATS page (how busy each refinery and assembler is, what it made per hour).\n");
+            sb.Append("Stats=").Append(Stats).Append('\n');
+            sb.Append("# Trash: items in the [Trash] list go out through [Eject] connectors.\n");
+            sb.Append("Trash=").Append(Trash).Append('\n');
+            sb.Append("# HudAlerts: new alerts show on screen and in chat for players with access within HudAlertRange m.\n");
+            sb.Append("HudAlerts=").Append(HudAlerts).Append('\n').Append("HudAlertRange=").Append(HudAlertRange.ToString(Inv)).Append('\n');
+            sb.Append("# Report: a chat summary every ReportMinutes (0 = only on /hinv report).\n");
+            sb.Append("Report=").Append(Report).Append('\n').Append("ReportMinutes=").Append(ReportMinutes.ToString(Inv)).Append('\n');
+            sb.Append("# LifeSupport: medical rooms and survival kits checked for power and gas (PLAN page, alerts).\n");
+            sb.Append("LifeSupport=").Append(LifeSupport).Append('\n');
             sb.Append("# Ice into O2/H2 generators, ammo into guns and turrets (percent of their space), empty bottles to refill.\n");
             sb.Append("Ice=").Append(Ice).Append('\n').Append("IceFill=").Append(IceFill.ToString(Inv)).Append('\n');
             sb.Append("Ammo=").Append(Ammo).Append('\n').Append("AmmoFill=").Append(AmmoFill.ToString(Inv)).Append('\n');
@@ -262,11 +301,167 @@ namespace HopelessInventory
             sb.Append("# Most of one item put in the assembler queues at one time.\n");
             sb.Append("QueueBatch=").Append(QueueBatch.ToString(Inv)).Append('\n');
             sb.Append("\n[Quotas]\n# Keep this many in stock. Name = component; use Ammo/<subtype>, Tool/<subtype> or Bottle/<subtype> for others.\n");
-            foreach (var q in Quota) sb.Append(Items.QuotaName(q.Key)).Append('=').Append(q.Value.ToString(Inv)).Append('\n');
+            foreach (var q in Quota) sb.Append(Items.QuotaName(q.Key)).Append('=').Append(q.Value.ToString(Inv)).Append(Urgent.Contains(q.Key) ? "!" : "").Append('\n');
+            sb.Append("\n[Trash]\n# Items always thrown out through connectors named [Eject], one per line, e.g. Ore/Scrap\n");
+            foreach (var t in TrashList) sb.Append(Items.QuotaName(t)).Append('\n');
             sb.Append("\n[Max]\n# Most to keep; the rest is disassembled (assembler named [Disassemble]). Example: SteelPlate=20000\n");
             foreach (var q in Max) sb.Append(Items.QuotaName(q.Key)).Append('=').Append(q.Value.ToString(Inv)).Append('\n');
             sb.Append("\n[OrePriority]\n# Ore names, best first, e.g. Platinum, Uranium, Iron. Empty or auto = the ingot you have least of first.\nauto\n");
             return sb.ToString();
+        }
+    }
+
+    /// One setting in the [HopelessInventory] section, for the terminal controls. Bools are 0 / 1. PURE.
+    public class Setting
+    {
+        public string Key, Label, Tip; public bool IsBool; public double Min, Max, Step = 1; public Func<Config, double> Get;
+        static Setting B(string k, string label, string tip, Func<Config, bool> g) { return new Setting { Key = k, Label = label, Tip = tip, IsBool = true, Min = 0, Max = 1, Get = c => g(c) ? 1 : 0 }; }
+        static Setting N(string k, string label, string tip, double lo, double hi, double step, Func<Config, double> g) { return new Setting { Key = k, Label = label, Tip = tip, Min = lo, Max = hi, Step = step, Get = g }; }
+        public static readonly Setting[] All =
+        {
+            B("Sort", "Sort cargo", "Items go to boxes tagged [Ore] [Ingot] [Component] ...", c => c.Sort),
+            B("Balance", "Balance boxes", "Boxes with the same tag kept equally full", c => c.Balance),
+            B("Quotas", "Keep quotas", "Queue assemblers for the [Quotas] list", c => c.Quotas),
+            B("BuildList", "Projector build list", "Parts that projectors need count as quotas", c => c.BuildList),
+            B("Refineries", "Feed refineries", "Ore into refineries, least ingots first", c => c.Refineries),
+            B("Reactors", "Fuel reactors", "Uranium into reactors", c => c.Reactors),
+            B("Ice", "Ice to generators", "Ice into O2/H2 generators", c => c.Ice),
+            B("IceSaver", "Ice saver", "Generators off when tanks are full", c => c.IceSaver),
+            B("Ammo", "Ammo to guns", "Ammo into turrets and guns", c => c.Ammo),
+            B("Bottles", "Refill bottles", "Bottles to generators and tanks; switches auto-refill on", c => c.Bottles),
+            B("Gravel", "Eject gravel", "Gravel out through [Eject] connectors when cargo is full", c => c.Gravel),
+            B("Trash", "Eject trash", "[Trash] list out through [Eject] connectors", c => c.Trash),
+            B("Unload", "Unload docked ships", "Ore, ice, gravel off docked ships", c => c.Unload),
+            B("Restock", "Restock docked ships", "[Load] lists and ship profiles", c => c.Restock),
+            B("WelderFeed", "Welder ship feed", "Parts for a docked ship's projector", c => c.WelderFeed),
+            B("Disassemble", "Disassemble surplus", "Above [Max], in an assembler named [Disassemble]", c => c.Disassemble),
+            B("Locker", "Lockers", "[Locker] boxes stock players", c => c.Locker),
+            B("Request", "Item requests", "/hinv get to a [Pickup] box", c => c.Request),
+            B("PowerGuard", "Power guard", "Production off when batteries are low", c => c.PowerGuard),
+            B("Gas", "Gas levels", "H2 and O2 on the PLAN page", c => c.Gas),
+            B("LifeSupport", "Life support check", "Medical rooms and survival kits", c => c.LifeSupport),
+            B("Alerts", "Alerts", "[Alert] lights and sound blocks", c => c.Alerts),
+            B("HudAlerts", "Alerts on HUD", "New alerts on screen and in chat", c => c.HudAlerts),
+            B("Report", "Shift report", "Chat summary every ReportMinutes", c => c.Report),
+            B("Stats", "Production stats", "STATS page", c => c.Stats),
+            B("Bases", "Other bases", "BASES page", c => c.Bases),
+            B("Screens", "Screens", "Draw on the manager and [Inventory] screens", c => c.Screens),
+            B("Touch", "Touch screen", "Click the manager's screen", c => c.Touch),
+            B("DockedShips", "Sort docked ships", "Also sort ships docked by connector", c => c.DockedShips),
+            N("ReactorFuelLarge", "Reactor fuel large (kg)", "Uranium kept in each large reactor", 0, 1000, 5, c => c.FuelLarge),
+            N("ReactorFuelSmall", "Reactor fuel small (kg)", "Uranium kept in each small reactor", 0, 200, 1, c => c.FuelSmall),
+            N("RefineryFill", "Refinery fill (%)", "", 1, 100, 5, c => c.RefineryFill),
+            N("QueueBatch", "Queue batch", "Most of one item queued at a time", 1, 1000, 10, c => c.QueueBatch),
+            N("IceFill", "Ice fill (%)", "", 1, 100, 5, c => c.IceFill),
+            N("AmmoFill", "Ammo fill (%)", "", 1, 100, 5, c => c.AmmoFill),
+            N("GravelEject", "Eject gravel above (%)", "Cargo fill", 1, 100, 5, c => c.GravelEjectAt),
+            N("CargoAlert", "Cargo alert (%)", "", 1, 100, 5, c => c.CargoAlert),
+            N("FuelAlertHours", "Uranium alert (hours)", "", 0, 100, 0.5, c => c.FuelAlertHours),
+            N("GasAlert", "Gas alert (%)", "", 0, 100, 5, c => c.GasAlert),
+            N("PowerLow", "Power guard off below (%)", "", 0, 100, 5, c => c.PowerLow),
+            N("PowerResume", "Power guard on at (%)", "", 0, 100, 5, c => c.PowerResume),
+            N("IceSaverHigh", "Ice saver off at (%)", "", 1, 100, 5, c => c.IceSaverHigh),
+            N("IceSaverLow", "Ice saver on below (%)", "", 0, 100, 5, c => c.IceSaverLow),
+            N("LockerReach", "Locker reach (m)", "", 1, 20, 1, c => c.LockerReach),
+            N("TouchReach", "Touch reach (m)", "", 1, 30, 1, c => c.TouchReach),
+            N("HudAlertRange", "HUD alert range (m)", "", 0, 50000, 500, c => c.HudAlertRange),
+            N("ReportMinutes", "Report every (min)", "0 = only on /hinv report", 0, 600, 15, c => c.ReportMinutes),
+        };
+        public static string Format(Setting s, double v) { return s.IsBool ? (v > 0.5 ? "true" : "false") : v.ToString(CultureInfo.InvariantCulture); }
+    }
+
+    /// Change one key=value line in the [HopelessInventory] section, keeping every other line. PURE.
+    public static class CfgEdit
+    {
+        public static string Set(string text, string key, string value)
+        {
+            var lines = new List<string>((text ?? "").Replace("\r\n", "\n").Split('\n'));
+            bool inSec = false; int sec = -1, last = -1;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string l = lines[i].Trim();
+                if (l.StartsWith("[") && l.EndsWith("]")) { inSec = l == "[" + Credit.Section + "]"; if (inSec) { sec = i; last = i; } continue; }
+                if (!inSec || l.Length == 0 || l.StartsWith("#")) continue;
+                last = i;
+                int e = l.IndexOf('='); if (e < 0) continue;
+                if (l.Substring(0, e).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) { lines[i] = key + "=" + value; return string.Join("\n", lines); }
+            }
+            if (sec < 0) { lines.Insert(0, "[" + Credit.Section + "]"); lines.Insert(1, key + "=" + value); return string.Join("\n", lines); }
+            lines.Insert(last + 1, key + "=" + value); return string.Join("\n", lines);
+        }
+    }
+
+    /// "/hinv get 50 steel plate" and item names. PURE.
+    public static class Request
+    {
+        public static bool Parse(string text, out double amount, out string term)
+        {
+            amount = 1; term = ""; if (text == null) return false;
+            var p = text.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int i = 0; if (p.Length > 0 && p[0].StartsWith("/")) i++;
+            if (p.Length > i && p[i].Equals("get", StringComparison.OrdinalIgnoreCase)) i++;
+            double d; if (p.Length > i && double.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out d) && d > 0) { amount = d; i++; }
+            term = string.Join(" ", p, i, p.Length - i).Trim();
+            return term.Length > 0;
+        }
+        static string Norm(string t) { var sb = new StringBuilder(); foreach (char c in t.ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c); return sb.ToString(); }
+        /// Best item key for a typed name: exact name, then name starts with it, then contains it; components first, then most in stock.
+        public static string Match(string term, Dictionary<string, double> stock)
+        {
+            string t = Norm(term); if (t.Length == 0) return null;
+            string best = null; int bestScore = -1; double bestHave = -1;
+            foreach (var kv in stock)
+            {
+                if (kv.Value <= 0) continue;
+                string a = Norm(Items.Display(kv.Key)), b = Norm(Items.SubOf(kv.Key));
+                int sc = a == t || b == t ? 3 : a.StartsWith(t) || b.StartsWith(t) ? 2 : a.Contains(t) || b.Contains(t) ? 1 : 0;
+                if (sc == 0) continue;
+                if (Items.CatOf(kv.Key) == Cat.Component) sc = sc * 2 + 1; else sc *= 2;
+                if (sc > bestScore || sc == bestScore && kv.Value > bestHave) { best = kv.Key; bestScore = sc; bestHave = kv.Value; }
+            }
+            return best;
+        }
+    }
+
+    /// Ship profiles: a base connector named "Dock [Miner]" gives a ship docked there the [Profile:Miner] list
+    /// from the manager's Custom Data. PURE.
+    public static class Profiles
+    {
+        static readonly string[] Known = { "[Eject]", "[NoUnload]", "[Lock]", "[NoAuto]", "[Inventory]", "[Alert]" };
+        public static List<KeyValuePair<string, double>> For(string connectorName, string managerText)
+        {
+            var o = new List<KeyValuePair<string, double>>(); if (string.IsNullOrEmpty(connectorName)) return o;
+            int i = 0;
+            while ((i = connectorName.IndexOf('[', i)) >= 0)
+            {
+                int e = connectorName.IndexOf(']', i); if (e < 0) break;
+                string tag = connectorName.Substring(i, e - i + 1); i = e + 1;
+                bool known = false; foreach (var k in Known) if (k.Equals(tag, StringComparison.OrdinalIgnoreCase)) known = true;
+                if (known) continue;
+                var l = LoadList.Section(managerText, "[Profile:" + tag.Substring(1, tag.Length - 2).Trim() + "]", null);
+                foreach (var q in l) { int j = o.FindIndex(x => x.Key == q.Key); if (j < 0) o.Add(q); else if (q.Value > o[j].Value) o[j] = q; }
+            }
+            return o;
+        }
+    }
+
+    /// How busy one production block is, and what it made, over the last hour, in one-minute buckets. PURE.
+    public class Throughput
+    {
+        class Bucket { public double T; public int Busy, Wait, Total; public readonly Dictionary<string, double> Made = new Dictionary<string, double>(); }
+        readonly List<Bucket> m_b = new List<Bucket>();
+        Bucket Cur(double t) { if (m_b.Count == 0 || t - m_b[m_b.Count - 1].T >= 60) { m_b.Add(new Bucket { T = t }); while (m_b.Count > 61) m_b.RemoveAt(0); } return m_b[m_b.Count - 1]; }
+        public void Sample(double t, bool busy, bool waiting) { var b = Cur(t); b.Total++; if (busy) b.Busy++; else if (waiting) b.Wait++; }
+        public void Made(double t, string key, double amount) { var b = Cur(t); double a; b.Made.TryGetValue(key, out a); b.Made[key] = a + amount; }
+        public double Span(double now) { return m_b.Count == 0 ? 0 : now - m_b[0].T; }
+        public double BusyPct { get { int b = 0, n = 0; foreach (var x in m_b) { b += x.Busy; n += x.Total; } return n == 0 ? 0 : 100.0 * b / n; } }
+        public double WaitPct { get { int w = 0, n = 0; foreach (var x in m_b) { w += x.Wait; n += x.Total; } return n == 0 ? 0 : 100.0 * w / n; } }
+        /// Per hour over the buckets kept (at least 2 minutes of data, else false).
+        public bool PerHour(double now, Dictionary<string, double> into)
+        {
+            double span = Span(now); if (span < 120) return false;
+            foreach (var x in m_b) foreach (var kv in x.Made) { double a; into.TryGetValue(kv.Key, out a); into[kv.Key] = a + kv.Value * 3600 / span; }
+            return true;
         }
     }
 
@@ -296,13 +491,15 @@ namespace HopelessInventory
                 if (l.Length > 0 && !l.StartsWith("#") && !l.StartsWith(";")) last = i;
                 int e = l.IndexOf('='); double d;
                 if (e < 0 || l.StartsWith("#") || Items.QuotaKey(l.Substring(0, e)) != key) continue;
-                if (!double.TryParse(l.Substring(e + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out d)) d = 0;
-                newValue = Next(d, sign);
-                lines[i] = l.Substring(0, e).Trim() + "=" + newValue.ToString(CultureInfo.InvariantCulture);
+                string val = l.Substring(e + 1).Trim(); bool urgent = val.EndsWith("!"); if (urgent) val = val.TrimEnd('!').Trim();
+                if (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) d = 0;
+                newValue = sign == 0 ? d : Next(d, sign);
+                if (sign == 0) urgent = !urgent;           // sign 0 = switch urgent on / off
+                lines[i] = l.Substring(0, e).Trim() + "=" + newValue.ToString(CultureInfo.InvariantCulture) + (urgent ? "!" : "");
                 return string.Join("\n", lines);
             }
-            newValue = Next(0, sign);
-            string add = Items.QuotaName(key) + "=" + newValue.ToString(CultureInfo.InvariantCulture);
+            newValue = sign == 0 ? 0 : Next(0, sign);
+            string add = Items.QuotaName(key) + "=" + newValue.ToString(CultureInfo.InvariantCulture) + (sign == 0 ? "!" : "");
             if (sec < 0) { while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1); lines.Add(""); lines.Add("[Quotas]"); lines.Add(add); }
             else lines.Insert(last + 1, add);
             return string.Join("\n", lines);
@@ -635,6 +832,21 @@ namespace HopelessInventory
         {
             if (pausedNow) return chargePct < Math.Max(resume, low);
             return chargePct < low;
+        }
+
+        /// Ice saver with a gap: true = generators should be off. fills = tank fill % per gas that has tanks. PURE.
+        public static bool IceOff(bool offNow, List<double> fills, double low, double high)
+        {
+            if (fills.Count == 0) return false;
+            if (offNow) { foreach (var f in fills) if (f < Math.Min(low, high)) return false; return true; }
+            foreach (var f in fills) if (f < high) return false;
+            return true;
+        }
+
+        /// Quotas in the order they are worked: urgent ones first, the rest as written. PURE.
+        public static List<KeyValuePair<string, double>> UrgentFirst(List<KeyValuePair<string, double>> q, HashSet<string> urgent)
+        {
+            var o = new List<KeyValuePair<string, double>>(); foreach (var x in q) if (urgent.Contains(x.Key)) o.Add(x); foreach (var x in q) if (!urgent.Contains(x.Key)) o.Add(x); return o;
         }
 
         /// [Max] never goes below the stock-level target (quota or build need), so nothing is made and taken apart in a loop. PURE.
