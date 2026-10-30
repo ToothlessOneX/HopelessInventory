@@ -23,7 +23,7 @@ namespace HopelessInventory
             public double T; public char Kind; public string Key, From, To; public double Amount;
             public string Text()
             {
-                string k = Kind == 'S' ? "sorted" : Kind == 'R' ? "to refinery" : Kind == 'F' ? "fuel" : Kind == 'Q' ? "queued" : "?";
+                string k = Kind == 'S' ? "sorted" : Kind == 'R' ? "to refinery" : Kind == 'F' ? "fuel" : Kind == 'Q' ? "queued" : Kind == 'I' ? "ice" : Kind == 'A' ? "ammo" : Kind == 'B' ? "bottle" : Kind == 'G' ? "gravel out" : Kind == 'U' ? "unloaded" : Kind == 'L' ? "loaded" : Kind == 'D' ? "to disassembly" : "?";
                 return k + " " + Layout.Count(Amount) + " " + Items.Display(Key) + (Kind == 'Q' ? " on " + To : " " + From + " > " + To);
             }
         }

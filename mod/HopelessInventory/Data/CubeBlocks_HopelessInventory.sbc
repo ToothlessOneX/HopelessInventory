@@ -7,13 +7,13 @@
                 <SubtypeId>HopelessInventoryManager_Large</SubtypeId>
             </Id>
             <DisplayName>Inventory Manager</DisplayName>
-            <Icon>Textures\GUI\Icons\Cubes\ProgrammingBlock.dds</Icon>
+            <Icon>Textures\GUI\Icons\HopelessInventoryManager.dds</Icon>
             <Description>Hopeless Engineering inventory computer. Sorts cargo into containers tagged [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc], keeps stock quotas with the assemblers, feeds the refineries by priority and keeps the reactors fuelled. Shows it on its screen and on screens named [Inventory]. Settings are in Custom Data, all on by default. by David Mulkey (Hopeless Engineering)</Description>
             <CubeSize>Large</CubeSize>
             <BlockTopology>TriangleMesh</BlockTopology>
             <Size x="1" y="1" z="1" />
             <ModelOffset x="0" y="0" z="0" />
-            <Model>Models\Cubes\Large\ProgrammingBlock.mwm</Model>
+            <Model>Models\HopelessInventoryManager_Large.mwm</Model>
             <Components>
                 <Component Subtype="SteelPlate" Count="10" />
                 <Component Subtype="Construction" Count="10" />
@@ -22,20 +22,15 @@
             </Components>
             <CriticalComponent Subtype="Computer" Index="0" />
             <MountPoints>
-                <MountPoint Side="Front" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Back" StartX="0" StartY="0" EndX="1" EndY="1" Default="true" />
-                <MountPoint Side="Left" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Right" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Top" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Bottom" StartX="0" StartY="0" EndX="1" EndY="1" />
+                <MountPoint Side="Bottom" StartX="0" StartY="0" EndX="1" EndY="1" Default="true" />
+                <MountPoint Side="Back" StartX="0" StartY="0" EndX="1" EndY="1" />
             </MountPoints>
             <BlockPairName>HopelessInventoryManager</BlockPairName>
             <EdgeType>Light</EdgeType>
             <BuildTimeSeconds>12</BuildTimeSeconds>
             <Upgrades />
             <ScreenAreas>
-                <ScreenArea Name="CockpitScreen_02" DisplayName="Inventory Screen" TextureResolution="512" ScreenWidth="16" ScreenHeight="10" />
-                <ScreenArea Name="CockpitScreen_01" DisplayName="Keyboard" TextureResolution="256" ScreenWidth="5" ScreenHeight="2" />
+                <ScreenArea Name="CockpitScreen_01" DisplayName="Inventory Screen" TextureResolution="512" ScreenWidth="16" ScreenHeight="10" />
             </ScreenAreas>
             <DamageEffectName>Damage_Electrical_Damaged</DamageEffectName>
             <DamagedSound>ParticleElectrical</DamagedSound>
@@ -51,13 +46,13 @@
                 <SubtypeId>HopelessInventoryManager_Small</SubtypeId>
             </Id>
             <DisplayName>Inventory Manager</DisplayName>
-            <Icon>Textures\GUI\Icons\Cubes\ProgrammingBlock.dds</Icon>
+            <Icon>Textures\GUI\Icons\HopelessInventoryManager.dds</Icon>
             <Description>Hopeless Engineering inventory computer. Sorts cargo into containers tagged [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc], keeps stock quotas with the assemblers, feeds the refineries by priority and keeps the reactors fuelled. Shows it on its screen and on screens named [Inventory]. Settings are in Custom Data, all on by default. by David Mulkey (Hopeless Engineering)</Description>
             <CubeSize>Small</CubeSize>
             <BlockTopology>TriangleMesh</BlockTopology>
             <Size x="1" y="1" z="1" />
             <ModelOffset x="0" y="0" z="0" />
-            <Model>Models\Cubes\Small\ProgrammingBlock.mwm</Model>
+            <Model>Models\HopelessInventoryManager_Small.mwm</Model>
             <Components>
                 <Component Subtype="SteelPlate" Count="1" />
                 <Component Subtype="Construction" Count="2" />
@@ -66,20 +61,15 @@
             </Components>
             <CriticalComponent Subtype="Computer" Index="0" />
             <MountPoints>
-                <MountPoint Side="Front" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Back" StartX="0" StartY="0" EndX="1" EndY="1" Default="true" />
-                <MountPoint Side="Left" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Right" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Top" StartX="0" StartY="0" EndX="1" EndY="1" />
-                <MountPoint Side="Bottom" StartX="0" StartY="0" EndX="1" EndY="1" />
+                <MountPoint Side="Bottom" StartX="0" StartY="0" EndX="1" EndY="1" Default="true" />
+                <MountPoint Side="Back" StartX="0" StartY="0" EndX="1" EndY="1" />
             </MountPoints>
             <BlockPairName>HopelessInventoryManager</BlockPairName>
             <EdgeType>Light</EdgeType>
             <BuildTimeSeconds>6</BuildTimeSeconds>
             <Upgrades />
             <ScreenAreas>
-                <ScreenArea Name="CockpitScreen_01" DisplayName="Inventory Screen" TextureResolution="256" ScreenWidth="1" ScreenHeight="1" />
-                <ScreenArea Name="CockpitScreen_02" DisplayName="Keyboard" TextureResolution="128" ScreenWidth="11" ScreenHeight="4" />
+                <ScreenArea Name="CockpitScreen_01" DisplayName="Inventory Screen" TextureResolution="512" ScreenWidth="16" ScreenHeight="10" />
             </ScreenAreas>
             <DamageEffectName>Damage_Electrical_Damaged</DamageEffectName>
             <DamagedSound>ParticleElectrical</DamagedSound>

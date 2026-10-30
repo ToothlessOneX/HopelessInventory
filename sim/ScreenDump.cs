@@ -2,8 +2,8 @@
 using System; using System.IO; using System.Collections.Generic; using System.Globalization; using VRageMath; using VRage.Game.GUI.TextPanel; using HopelessInventory;
 class S {
   static CultureInfo inv = CultureInfo.InvariantCulture;
-  static void Dump(string name, View v, RectangleF vp, int page) {
-    var list = new List<MySprite>(); Layout.Build(v, vp, page, list);
+  static void Dump(string name, View v, RectangleF vp, int page, TouchUi ui = null) {
+    var list = new List<MySprite>(); Layout.Build(v, vp, page, list, ui);
     using (var f = new StreamWriter(name + ".sprites")) foreach (var s in list) {
       var col = s.Color ?? Color.White;
       f.WriteLine(string.Join("\t", s.Type.ToString(), (s.Data ?? "").Replace("\t", " "), (s.Position.Value.X - vp.X).ToString(inv), (s.Position.Value.Y - vp.Y).ToString(inv),
@@ -13,11 +13,11 @@ class S {
   }
   static void Main() {
     var v = new View { Ship = "Hopeless Base", State = "ACTIVE", CargoUsed = 61.4, CargoMax = 84.4, Assemblers = 4, AssemblersBusy = 3, Moves = 12, Orders = 3, Cycle = 128 };
-    double[] amt = { 48200, 3100, 22150, 6840, 9, 340, 6, 2 }; bool[] has = { true, false, true, true, true, true, false, false };
-    for (int i = 0; i < 8; i++) { v.CatAmount[i] = amt[i]; v.CatHasBox[i] = has[i]; }
+    double[] amt = { 48200, 3100, 22150, 6840, 9, 340, 6, 2, 5400 }; bool[] has = { true, false, true, true, true, true, false, false, true };
+    for (int i = 0; i < amt.Length; i++) { v.CatAmount[i] = amt[i]; v.CatHasBox[i] = has[i]; }
     string[] q = { "SteelPlate", "InteriorPlate", "Construction", "Computer", "MetalGrid", "Motor", "LargeTube", "SmallTube", "Display", "BulletproofGlass", "PowerCell", "Girder" };
     double[] have = { 1240, 120, 512, 88, 200, 40, 100, 310, 12, 100, 50, 0 }, tgt = { 1000, 300, 500, 200, 200, 200, 100, 300, 50, 100, 50, 100 }, qd = { 0, 180, 0, 100, 0, 100, 0, 0, 38, 0, 0, 0 };
-    for (int i = 0; i < q.Length; i++) v.Quotas.Add(new View.Row { Name = q[i], Have = have[i], Target = tgt[i], Queued = qd[i] });
+    for (int i = 0; i < q.Length; i++) v.Quotas.Add(new View.Row { Name = q[i], Key = "Component/" + q[i], Have = have[i], Target = tgt[i], Queued = qd[i] });
     v.Refineries.Add(new View.Row { Name = "Refinery 1", Text = "Platinum", Have = 48 }); v.Refineries.Add(new View.Row { Name = "Refinery 2", Text = "Iron", Have = 50 }); v.Refineries.Add(new View.Row { Name = "Basic Refinery", Text = "", Have = 0 });
     v.Reactors.Add(new View.Row { Name = "Large Reactor", Have = 50, Target = 50 }); v.Reactors.Add(new View.Row { Name = "Small Reactor", Have = 4.2, Target = 10 });
     // ledger page: a real Ledger fed one simulated hour (uranium 6 kg/h out, steel 120/h in 30/h out, iron ore mined, ingots used)
@@ -31,9 +31,25 @@ class S {
     L.Add(3480, 'S', "Ore/Iron", 2400, "Drill Ship Cargo", "Ores [Ore]"); L.Add(3540, 'R', "Ore/Platinum", 310, "Ores [Ore]", "Refinery 1");
     L.Add(3560, 'F', "Ingot/Uranium", 12.5, "Ingots [Ingot]", "Small Reactor"); L.Add(3590, 'Q', "Component/Motor", 100, "", "Assembler 2");
     for (int e = L.Events.Count - 1; e >= 0; e--) v.Events.Add(Layout.Ago(now - L.Events[e].T) + "  " + L.Events[e].Text());
+    v.Needs.Add("Motor: needs 140 Nickel Ingot"); v.Needs.Add("Display: needs 9 Silicon Ingot");
+    var alert = new View { Ship = "Hopeless Base", State = "ACTIVE", CargoUsed = 80.1, CargoMax = 84.4, Cycle = 129 };
+    for (int i = 0; i < amt.Length; i++) { alert.CatAmount[i] = amt[i]; alert.CatHasBox[i] = has[i]; }
+    alert.Alerts.Add("CARGO 95% FULL"); alert.Alerts.Add("URANIUM LASTS 0.6h");
+    Dump("lcd_alert", alert, new RectangleF(0, 0, 512, 512), 0);
     var lcd = new RectangleF(0, 0, 512, 512);               // LCD panel, 1:1
     var pb = new RectangleF(0, 96, 512, 320);              // the manager's own screen: 16:10 in a 512 texture
     for (int p = 0; p < Layout.Pages; p++) { Dump("lcd_p" + p, v, lcd, p); Dump("pb_p" + p, v, pb, p); }
+    // v0.4 PRODUCTION extras and v0.5 touch (the manager's own screen with tabs, - / +, a hovered + and the cursor)
+    v.Extra.Add("BUILD LIST  412 blocks left, 1 projector, 14 part types");
+    v.Extra.Add("DISASSEMBLY  2 item type(s) above [Max], 340 in queue");
+    v.Extra.Add("DOCKED Drill Ship 2  unloaded 18.4 t");
+    v.Extra.Add("!DOCKED Fighter 1  load list short: Uranium Ingot 30 kg");
+    Dump("pb_p2_v4", v, pb, 2);
+    var ui = new TouchUi { Page = 1 }; Dump("pb_touch_q", v, pb, 1, ui);
+    foreach (var h in ui.Hits) if (h.Id == Btn.Plus && h.Key == "Component/Motor") { ui.Hover = Btn.Plus; ui.HoverKey = h.Key; ui.Over = true; ui.X = h.R.X + h.R.Width / 2 + 2; ui.Y = h.R.Y + h.R.Height / 2 + 2; }
+    ui.Say("Motor +25 (sent)"); Dump("pb_touch_q", v, pb, 1, ui);
+    var ui2 = new TouchUi { Page = 0 }; Dump("pb_touch_inv", v, pb, 0, ui2);
+    var ui3 = new TouchUi { Page = 2 }; Dump("pb_touch_prod", v, pb, 2, ui3);
     var sb = new View { Ship = "Hopeless Base", State = "STANDBY", Note = "another manager runs this ship" }; Dump("pb_standby", sb, pb, 0);
   }
 }

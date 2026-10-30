@@ -9,11 +9,12 @@ using System.Text;
 
 namespace HopelessInventory
 {
-    public enum Cat { Ore, Ice, Ingot, Component, Tool, Ammo, Bottle, Misc }
+    public enum Cat { Ore, Ice, Ingot, Component, Tool, Ammo, Bottle, Misc, Gravel }
 
     public static class Items
     {
-        public static readonly string[] CatTag = { "[Ore]", "[Ice]", "[Ingot]", "[Component]", "[Tool]", "[Ammo]", "[Bottle]", "[Misc]" };
+        public static readonly string[] CatTag = { "[Ore]", "[Ice]", "[Ingot]", "[Component]", "[Tool]", "[Ammo]", "[Bottle]", "[Misc]", "[Gravel]" };
+        public const string EjectTag = "[Eject]", AlertTag = "[Alert]", DisassembleTag = "[Disassemble]", NoUnloadTag = "[NoUnload]";
         public const string LockTag = "[Lock]", NoAutoTag = "[NoAuto]", ScreenTag = "[Inventory]";
 
         public static string Key(string typeId, string subtype)
@@ -30,7 +31,7 @@ namespace HopelessInventory
             switch (t)
             {
                 case "Ore": return s == "Ice" ? Cat.Ice : Cat.Ore;
-                case "Ingot": return Cat.Ingot;
+                case "Ingot": return s == "Stone" ? Cat.Gravel : Cat.Ingot;
                 case "Component": return Cat.Component;
                 case "PhysicalGunObject": return Cat.Tool;
                 case "AmmoMagazine": return Cat.Ammo;
@@ -46,6 +47,7 @@ namespace HopelessInventory
             {
                 case Cat.Ice: return new[] { Cat.Ice, Cat.Ore };
                 case Cat.Bottle: return new[] { Cat.Bottle, Cat.Tool };
+                case Cat.Gravel: return new[] { Cat.Gravel, Cat.Ingot };
                 default: return new[] { c };
             }
         }
@@ -92,10 +94,13 @@ namespace HopelessInventory
     /// Settings in the manager's CustomData (INI style). Every feature defaults ON.
     public class Config
     {
-        public bool Sort = true, Quotas = true, Refineries = true, Reactors = true, Screens = true, DockedShips = false;
-        public double FuelLarge = 50, FuelSmall = 10, RefineryFill = 50, QueueBatch = 100;
+        public bool Sort = true, Quotas = true, Refineries = true, Reactors = true, Screens = true, DockedShips = false,
+            Ice = true, Ammo = true, Bottles = true, Gravel = true, Alerts = true, Unload = true, Restock = true, BuildList = true, Disassemble = true, Touch = true;
+        public double TouchReach = 10;
+        public double FuelLarge = 50, FuelSmall = 10, RefineryFill = 50, QueueBatch = 100, IceFill = 50, AmmoFill = 50, GravelEjectAt = 90, CargoAlert = 90, FuelAlertHours = 1;
         public readonly List<KeyValuePair<string, double>> Quota = new List<KeyValuePair<string, double>>();
         public readonly List<string> OrePriority = new List<string>();   // empty = auto (lowest ingot stock first)
+        public readonly List<KeyValuePair<string, double>> Max = new List<KeyValuePair<string, double>>();   // [Max]: above this goes to disassembly
         public readonly List<string> Problems = new List<string>();
 
         public static readonly string[,] DefaultQuota =
@@ -140,6 +145,22 @@ namespace HopelessInventory
                         case "refineries": if (Bool(v, out b)) c.Refineries = b; else c.Problems.Add("Refineries: " + v); break;
                         case "reactors": if (Bool(v, out b)) c.Reactors = b; else c.Problems.Add("Reactors: " + v); break;
                         case "screens": if (Bool(v, out b)) c.Screens = b; else c.Problems.Add("Screens: " + v); break;
+                        case "ice": if (Bool(v, out b)) c.Ice = b; else c.Problems.Add("Ice: " + v); break;
+                        case "ammo": if (Bool(v, out b)) c.Ammo = b; else c.Problems.Add("Ammo: " + v); break;
+                        case "bottles": if (Bool(v, out b)) c.Bottles = b; else c.Problems.Add("Bottles: " + v); break;
+                        case "gravel": if (Bool(v, out b)) c.Gravel = b; else c.Problems.Add("Gravel: " + v); break;
+                        case "alerts": if (Bool(v, out b)) c.Alerts = b; else c.Problems.Add("Alerts: " + v); break;
+                        case "unload": if (Bool(v, out b)) c.Unload = b; else c.Problems.Add("Unload: " + v); break;
+                        case "restock": if (Bool(v, out b)) c.Restock = b; else c.Problems.Add("Restock: " + v); break;
+                        case "buildlist": if (Bool(v, out b)) c.BuildList = b; else c.Problems.Add("BuildList: " + v); break;
+                        case "disassemble": if (Bool(v, out b)) c.Disassemble = b; else c.Problems.Add("Disassemble: " + v); break;
+                        case "touch": if (Bool(v, out b)) c.Touch = b; else c.Problems.Add("Touch: " + v); break;
+                        case "touchreach": if (Num(v, 1, 30, out d)) c.TouchReach = d; else c.Problems.Add("TouchReach: " + v); break;
+                        case "icefill": if (Num(v, 1, 100, out d)) c.IceFill = d; else c.Problems.Add("IceFill: " + v); break;
+                        case "ammofill": if (Num(v, 1, 100, out d)) c.AmmoFill = d; else c.Problems.Add("AmmoFill: " + v); break;
+                        case "graveleject": if (Num(v, 1, 100, out d)) c.GravelEjectAt = d; else c.Problems.Add("GravelEject: " + v); break;
+                        case "cargoalert": if (Num(v, 1, 100, out d)) c.CargoAlert = d; else c.Problems.Add("CargoAlert: " + v); break;
+                        case "fuelalerthours": if (Num(v, 0, 1000, out d)) c.FuelAlertHours = d; else c.Problems.Add("FuelAlertHours: " + v); break;
                         case "dockedships": if (Bool(v, out b)) c.DockedShips = b; else c.Problems.Add("DockedShips: " + v); break;
                         case "reactorfuellarge": if (Num(v, 0, 100000, out d)) c.FuelLarge = d; else c.Problems.Add("ReactorFuelLarge: " + v); break;
                         case "reactorfuelsmall": if (Num(v, 0, 100000, out d)) c.FuelSmall = d; else c.Problems.Add("ReactorFuelSmall: " + v); break;
@@ -153,6 +174,12 @@ namespace HopelessInventory
                     int e = l.IndexOf('='); double d;
                     if (e < 0 || !Num(l.Substring(e + 1).Trim(), 0, 1e9, out d)) { c.Problems.Add("quota line: " + l); continue; }
                     c.Quota.Add(new KeyValuePair<string, double>(Items.QuotaKey(l.Substring(0, e)), d));
+                }
+                else if (sec == "Max")
+                {
+                    int e = l.IndexOf('='); double d;
+                    if (e < 0 || !Num(l.Substring(e + 1).Trim(), 0, 1e9, out d)) { c.Problems.Add("max line: " + l); continue; }
+                    c.Max.Add(new KeyValuePair<string, double>(Items.QuotaKey(l.Substring(0, e)), d));
                 }
                 else if (sec == "OrePriority")
                 {
@@ -188,6 +215,22 @@ namespace HopelessInventory
             sb.Append("Refineries=").Append(Refineries).Append('\n');
             sb.Append("Reactors=").Append(Reactors).Append('\n');
             sb.Append("Screens=").Append(Screens).Append('\n');
+            sb.Append("# Touch: click the manager's own screen: page tabs, and - / + on the QUOTAS page (needs terminal access). Reach in metres.\n");
+            sb.Append("Touch=").Append(Touch).Append('\n').Append("TouchReach=").Append(TouchReach.ToString(Inv)).Append('\n');
+            sb.Append("# Ice into O2/H2 generators, ammo into guns and turrets (percent of their space), empty bottles to refill.\n");
+            sb.Append("Ice=").Append(Ice).Append('\n').Append("IceFill=").Append(IceFill.ToString(Inv)).Append('\n');
+            sb.Append("Ammo=").Append(Ammo).Append('\n').Append("AmmoFill=").Append(AmmoFill.ToString(Inv)).Append('\n');
+            sb.Append("Bottles=").Append(Bottles).Append('\n');
+            sb.Append("# Gravel goes to a [Gravel] box; above GravelEject % cargo it goes out of connectors named [Eject].\n");
+            sb.Append("Gravel=").Append(Gravel).Append('\n').Append("GravelEject=").Append(GravelEjectAt.ToString(Inv)).Append('\n');
+            sb.Append("# Alerts: lights and sound blocks named [Alert], and a red line on the screens.\n");
+            sb.Append("# Docked ships (by connector, yours or your faction's): ore and ice come in; a ship with a [Load] list in any block's\n# Custom Data (lines like SteelPlate=200) is topped up from here.\n");
+            sb.Append("Unload=").Append(Unload).Append('\n').Append("Restock=").Append(Restock).Append('\n');
+            sb.Append("# Build list: parts for the blocks a projector still shows are queued too.\n");
+            sb.Append("BuildList=").Append(BuildList).Append('\n');
+            sb.Append("# Disassemble: items above their [Max] go to an assembler named [Disassemble]. No [Max] lines = nothing happens.\n");
+            sb.Append("Disassemble=").Append(Disassemble).Append('\n');
+            sb.Append("Alerts=").Append(Alerts).Append('\n').Append("CargoAlert=").Append(CargoAlert.ToString(Inv)).Append('\n').Append("FuelAlertHours=").Append(FuelAlertHours.ToString(Inv)).Append('\n');
             sb.Append("# DockedShips=true also sorts ships docked by connector (they may belong to someone else).\n");
             sb.Append("DockedShips=").Append(DockedShips).Append('\n');
             sb.Append("# Uranium (kg) kept in each reactor.\n");
@@ -199,9 +242,71 @@ namespace HopelessInventory
             sb.Append("QueueBatch=").Append(QueueBatch.ToString(Inv)).Append('\n');
             sb.Append("\n[Quotas]\n# Keep this many in stock. Name = component; use Ammo/<subtype>, Tool/<subtype> or Bottle/<subtype> for others.\n");
             foreach (var q in Quota) sb.Append(Items.QuotaName(q.Key)).Append('=').Append(q.Value.ToString(Inv)).Append('\n');
+            sb.Append("\n[Max]\n# Most to keep; the rest is disassembled (assembler named [Disassemble]). Example: SteelPlate=20000\n");
+            foreach (var q in Max) sb.Append(Items.QuotaName(q.Key)).Append('=').Append(q.Value.ToString(Inv)).Append('\n');
             sb.Append("\n[OrePriority]\n# Ore names, best first, e.g. Platinum, Uranium, Iron. Empty or auto = the ingot you have least of first.\nauto\n");
             return sb.ToString();
         }
+    }
+
+    /// Quota editing from the touch screen. PURE.
+    public static class QuotaEdit
+    {
+        /// One click step: 5 under 50, 25 under 500, 100 under 5000, else 1000.
+        public static double Step(double v) { return v < 50 ? 5 : v < 500 ? 25 : v < 5000 ? 100 : 1000; }
+        public static double Next(double v, int sign)
+        {
+            double st = sign > 0 ? Step(v) : Step(Math.Max(0, v - 1e-9));
+            double n = sign > 0 ? Math.Floor(v / st) * st + st : Math.Ceiling(v / st) * st - st;
+            return Math.Max(0, n);
+        }
+        /// The Custom Data with the [Quotas] line for key moved one step (added when missing; the section too).
+        /// Every other line is kept as it was. newValue = the value written.
+        public static string Apply(string text, string key, int sign, out double newValue)
+        {
+            text = text ?? ""; newValue = 0;
+            var lines = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
+            bool inQ = false; int sec = -1, last = -1;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string l = lines[i].Trim();
+                if (l.StartsWith("[") && l.EndsWith("]")) { inQ = l == "[Quotas]"; if (inQ) { sec = i; last = i; } continue; }
+                if (!inQ) continue;
+                if (l.Length > 0 && !l.StartsWith("#") && !l.StartsWith(";")) last = i;
+                int e = l.IndexOf('='); double d;
+                if (e < 0 || l.StartsWith("#") || Items.QuotaKey(l.Substring(0, e)) != key) continue;
+                if (!double.TryParse(l.Substring(e + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out d)) d = 0;
+                newValue = Next(d, sign);
+                lines[i] = l.Substring(0, e).Trim() + "=" + newValue.ToString(CultureInfo.InvariantCulture);
+                return string.Join("\n", lines);
+            }
+            newValue = Next(0, sign);
+            string add = Items.QuotaName(key) + "=" + newValue.ToString(CultureInfo.InvariantCulture);
+            if (sec < 0) { while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1); lines.Add(""); lines.Add("[Quotas]"); lines.Add(add); }
+            else lines.Insert(last + 1, add);
+            return string.Join("\n", lines);
+        }
+    }
+
+    /// A docked ship's [Load] list (in any block's Custom Data): "SteelPlate=200", "Ingot/Uranium=50". PURE.
+    public static class LoadList
+    {
+        public static List<KeyValuePair<string, double>> Parse(string text, List<string> problems)
+        {
+            var l = new List<KeyValuePair<string, double>>(); if (string.IsNullOrEmpty(text)) return l;
+            bool on = false;
+            foreach (var raw in text.Split('\n'))
+            {
+                string t = raw.Trim(); if (t.Length == 0 || t.StartsWith("#")) continue;
+                if (t.StartsWith("[") && t.EndsWith("]")) { on = t.Equals("[Load]", StringComparison.OrdinalIgnoreCase); continue; }
+                if (!on) continue;
+                int e = t.IndexOf('='); double d;
+                if (e < 0 || !double.TryParse(t.Substring(e + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out d) || d < 0) { if (problems != null) problems.Add("load line: " + t); continue; }
+                l.Add(new KeyValuePair<string, double>(Items.QuotaKey(t.Substring(0, e)), d));
+            }
+            return l;
+        }
+        public static bool Has(string text) { return text != null && text.IndexOf("[Load]", StringComparison.OrdinalIgnoreCase) >= 0; }
     }
 
     // ------------------------------------------------------------------ planners (PURE)
@@ -276,6 +381,143 @@ namespace HopelessInventory
             }
             return o;
         }
+
+        /// Quotas with materials (0.3.0): as Queue, but an order only takes the ingots that are in stock. perUnit(key) =
+        /// the ingots one item uses (blueprint prerequisites / results, divided by the assembler efficiency).
+        /// The ingots for orders already in the queues are kept back first. needs: "Motor: needs 140 Iron Ingot".
+        public static List<Order> QueueWithMaterials(List<KeyValuePair<string, double>> quota, Dictionary<string, double> stock, Dictionary<string, double> queued,
+            int assemblers, Func<int, string, bool> canMake, double batch, Func<string, List<KeyValuePair<string, double>>> perUnit, List<string> needs)
+        {
+            var avail = new Dictionary<string, double>(stock);
+            foreach (var kv in queued)
+            {
+                var pu = perUnit(kv.Key); if (pu == null) continue;
+                foreach (var p in pu) { double a; avail.TryGetValue(p.Key, out a); avail[p.Key] = a - p.Value * kv.Value; }
+            }
+            var o = new List<Order>();
+            foreach (var q in quota)
+            {
+                double have, inQ; stock.TryGetValue(q.Key, out have); queued.TryGetValue(q.Key, out inQ);
+                double need = Math.Min(Math.Floor(q.Value - have - inQ), batch);
+                if (need < 1) continue;
+                var pu = perUnit(q.Key);
+                double can = need; string shortKey = null; double shortAmt = 0;
+                if (pu != null)
+                    foreach (var p in pu)
+                    {
+                        if (p.Value <= 0) continue;
+                        double a; avail.TryGetValue(p.Key, out a);
+                        double fit = Math.Floor(Math.Max(0, a) / p.Value + 1e-9);
+                        if (fit < can) can = fit;
+                        double miss = need * p.Value - Math.Max(0, a);
+                        if (miss > shortAmt) { shortAmt = miss; shortKey = p.Key; }
+                    }
+                if (shortKey != null && needs != null) needs.Add(Items.QuotaName(q.Key) + ": needs " + Math.Ceiling(shortAmt) + " " + Items.Display(shortKey));
+                if (can < 1) continue;
+                var one = new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>(q.Key, can) };
+                var part = Queue(one, stock, queued, assemblers, canMake, batch);
+                if (part.Count == 0) continue;
+                o.AddRange(part);
+                if (pu != null) foreach (var p in pu) { double a; avail.TryGetValue(p.Key, out a); avail[p.Key] = a - p.Value * can; }
+            }
+            return o;
+        }
+
+        /// Unload a docked ship: items for which take(key) is true go from the ship's boxes to base boxes tagged for
+        /// their category (best first), else to untagged base cargo with room. Locked boxes are skipped.
+        public static List<Move> Unload(List<Box> ship, List<Box> bases, Func<string, bool> take, Func<string, double> vol, Func<string, bool> whole, int budget)
+        {
+            var moves = new List<Move>();
+            foreach (var src in ship)
+            {
+                if (src.Locked) continue;
+                foreach (var kv in src.Items)
+                {
+                    if (!take(kv.Key) || kv.Value <= 0) continue;
+                    double left = kv.Value, v = Math.Max(vol(kv.Key), 1e-9);
+                    var order = new List<Box>();
+                    foreach (var t in Items.Targets(Items.CatOf(kv.Key))) foreach (var b in bases) if (!b.Locked && b.Tags.Contains(t) && !order.Contains(b)) order.Add(b);
+                    foreach (var b in bases) if (!b.Locked && b.Tags.Count == 0 && !order.Contains(b)) order.Add(b);
+                    foreach (var d in order)
+                    {
+                        if (left <= 1e-9 || moves.Count >= budget) break;
+                        double fit = d.Free / v; if (whole(kv.Key)) fit = Math.Floor(fit);
+                        double amt = Math.Min(left, fit); if (amt <= 0) continue;
+                        moves.Add(new Move { From = src.Id, To = d.Id, Key = kv.Key, Amount = amt }); d.Free -= amt * v; left -= amt;
+                    }
+                    if (moves.Count >= budget) return moves;
+                }
+            }
+            return moves;
+        }
+
+        /// Restock a docked ship to its load list: shortfall = wanted - what the ship has; taken from base cargo
+        /// (not locked) into the ship boxes with most room. short = what the base could not give.
+        public static List<Move> Restock(List<KeyValuePair<string, double>> load, Dictionary<string, double> shipHave, List<Box> baseCargo, List<Box> shipBoxes,
+            Func<string, double> vol, Func<string, bool> whole, int budget, Dictionary<string, double> shortOut)
+        {
+            var moves = new List<Move>();
+            foreach (var q in load)
+            {
+                double have; shipHave.TryGetValue(q.Key, out have);
+                double need = q.Value - have; if (whole(q.Key)) need = Math.Floor(need);
+                if (need <= 1e-9) continue;
+                double v = Math.Max(vol(q.Key), 1e-9);
+                foreach (var src in baseCargo)
+                {
+                    if (need <= 1e-9 || moves.Count >= budget) break;
+                    double a; if (src.Locked || !src.Items.TryGetValue(q.Key, out a) || a <= 0) continue;
+                    var dests = shipBoxes.FindAll(b => !b.Locked && b.Free >= v * 0.999); dests.Sort((x, y) => y.Free.CompareTo(x.Free));
+                    foreach (var d in dests)
+                    {
+                        if (need <= 1e-9 || a <= 1e-9 || moves.Count >= budget) break;
+                        double fit = d.Free / v; if (whole(q.Key)) fit = Math.Floor(fit);
+                        double amt = Math.Min(Math.Min(need, a), fit); if (amt <= 0) continue;
+                        moves.Add(new Move { From = src.Id, To = d.Id, Key = q.Key, Amount = amt });
+                        d.Free -= amt * v; a -= amt; need -= amt; src.Items[q.Key] = a;
+                    }
+                }
+                if (need > 1e-6 && shortOut != null) shortOut[q.Key] = need;
+            }
+            return moves;
+        }
+
+        /// Quotas plus build lists: target = max(quota, build need). The build need is what the projector still needs
+        /// plus nothing more, so stock already held counts toward it. PURE.
+        public static List<KeyValuePair<string, double>> Merge(List<KeyValuePair<string, double>> quota, Dictionary<string, double> build)
+        {
+            var o = new List<KeyValuePair<string, double>>(); var seen = new HashSet<string>();
+            foreach (var q in quota) { double b; build.TryGetValue(q.Key, out b); o.Add(new KeyValuePair<string, double>(q.Key, Math.Max(q.Value, b))); seen.Add(q.Key); }
+            foreach (var kv in build) if (!seen.Contains(kv.Key) && kv.Value > 0) o.Add(new KeyValuePair<string, double>(kv.Key, kv.Value));
+            return o;
+        }
+
+        /// Surplus above [Max]: whole units. PURE.
+        public static Dictionary<string, double> Surplus(List<KeyValuePair<string, double>> max, Dictionary<string, double> stock, Dictionary<string, double> beingDisassembled)
+        {
+            var o = new Dictionary<string, double>();
+            foreach (var m in max)
+            {
+                double h, d; stock.TryGetValue(m.Key, out h); beingDisassembled.TryGetValue(m.Key, out d);
+                double x = Math.Floor(h - d - m.Value); if (x >= 1) o[m.Key] = x;
+            }
+            return o;
+        }
+
+        /// [Max] never goes below the stock-level target (quota or build need), so nothing is made and taken apart in a loop. PURE.
+        public static List<KeyValuePair<string, double>> SafeMax(List<KeyValuePair<string, double>> max, List<KeyValuePair<string, double>> keep)
+        {
+            var o = new List<KeyValuePair<string, double>>();
+            foreach (var m in max)
+            {
+                double k = 0; foreach (var q in keep) if (q.Key == m.Key) k = Math.Max(k, q.Value);
+                o.Add(new KeyValuePair<string, double>(m.Key, Math.Max(m.Value, k)));
+            }
+            return o;
+        }
+
+        /// The keys of an inventory's items that are bottles below full. PURE.
+        public static bool NeedsRefill(double level) { return level < 0.99; }
 
         /// Ore order for the refineries: the priority list first (ores in stock only), then the rest by the
         /// ingot you have least of. ingotOf(ore) = the ingot key that ore makes, or null.

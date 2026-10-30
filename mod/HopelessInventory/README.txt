@@ -1,4 +1,4 @@
-Hopeless Inventory v0.2.0 by David Mulkey (Hopeless Engineering)
+Hopeless Inventory v0.5.0 by David Mulkey (Hopeless Engineering)
 Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 
 Block: "Inventory Manager" (large and small grid). Build one on the ship or base. Everything is ON by default.
@@ -25,9 +25,52 @@ What it does (the server does the work; every move uses the game's own conveyor 
   LEDGER (they rotate; put STOCK, QUOTAS, PRODUCTION or LEDGER in the name to keep one page; [Inventory:2] =
   surface 2).
 
+v0.3.0
+- INGOT CHECK: quotas only queue what the ingots in stock can make (blueprint inputs / assembler efficiency;
+  ingots promised to queued orders are kept back). QUOTAS page: "WAITING Motor: needs 140 Nickel Ingot".
+- ICE: each O2/H2 generator kept IceFill % full of ice. AMMO: each gun kept AmmoFill % full of the ammo
+  it takes that the ship has most of. BOTTLES: bottles below full go into a generator or tank to refill,
+  full ones come back to [Bottle] (else [Tool]). NOTE: the mod switches ON "auto-refill bottles" on the
+  generator or tank it puts a bottle in (measured: they refill only with it on); the log says when.
+- GRAVEL: its own [Gravel] box (else [Ingot]). Cargo above GravelEject % full: gravel goes into connectors
+  named [Eject] with throw-out on. Only connectors you name [Eject] are ever used.
+- ALERTS: lights named [Alert] go red and blink, sound blocks named [Alert] play once, for: cargo above
+  CargoAlert %, uranium lasts less than FuelAlertHours, an empty reactor, a quota waiting for ingots.
+  The screens show a red alert line.
+- FIND: chat "/hinv find <text>" lists every box that holds that item.
+- BLOCK: own model, a rugged laptop (large grid: scaled to fill the block; small grid: 1/5 size).
+
+v0.4.0
+- DOCKED SHIPS (by connector, yours or your faction's): ore, ice and gravel come off them into base cargo
+  (UNLOAD). A ship with a [Load] list in any block's Custom Data, e.g.
+      [Load]
+      SteelPlate=200
+      Ingot/Uranium=50
+  is topped up from base cargo (RESTOCK); nothing is taken back if it has more. Items in a ship's [Load]
+  list are never unloaded from it. [NoUnload] on either docking connector = do not unload that ship.
+  [Lock] boxes on the ship are not touched. The ship is not counted in the base stock.
+- BUILD LIST: parts that working projectors still need (every block left, armor blocks too) count as a
+  floor for the quotas: keep = the larger of your quota and the build need. [NoAuto] on a projector = left
+  out. PRODUCTION page: "BUILD LIST 412 blocks left...".
+- DISASSEMBLY: only when [Max] (Custom Data) has lines, e.g. SteelPlate=20000, AND one assembler is named
+  [Disassemble]. Stock above [Max] (never below the quota or build need) is moved into that assembler
+  and queued to take apart; the ingots come back to cargo by sorting. The assembler is switched to
+  disassembly mode only when its own queue is empty. No [Max] lines = nothing happens.
+
+v0.5.0
+- TOUCH: aim at the manager's own screen and left-click (reach TouchReach, default 10 m): page tabs
+  INV / QUOTA / PROD / LEDGER (the page stays) / AUTO (pages rotate again), and - / + on each QUOTAS row
+  (hold to repeat; steps 5 / 25 / 100 / 1000). A quota click is sent to the server, which checks terminal
+  access and writes the [Quotas] line in Custom Data. While you aim at the screen your tool buttons, toolbar
+  wheel and zoom are off (on again when you look away). The page you pick is for your screen view only.
+- MULTIPLAYER LEDGER: the server sends each manager's ledger page to every client (about every 8 s), so
+  clients see the server's IN/OUT rates and event list, not only what they saw since joining.
+
 Settings: the manager's Custom Data. It writes every setting the first time. DockedShips=false: ships docked
 by connector are not sorted (they may belong to someone else); set it true to include them.
 
-Probes: the block's detail panel (terminal), the screen footer, chat "/hinv", log lines "[HopelessInventory]".
+Probes: the block's detail panel (terminal), the screen footer, chat "/hinv" (counts for sort, quotas, unload,
+load, disassembly, touch and network), log lines "[HopelessInventory]".
 
-v0.1 uses the vanilla Programmable Block model for the manager block (own model to follow).
+Settings added since v0.2 (all ON by default): Ice, Ammo, Bottles, Gravel, Alerts, Unload, Restock, BuildList,
+Disassemble, Touch; numbers IceFill 50, AmmoFill 50, GravelEject 90, CargoAlert 90, FuelAlertHours 1, TouchReach 10.

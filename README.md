@@ -11,10 +11,15 @@ Build an **Inventory Manager** block. Everything is on by default:
 - **Reactors**: kept fuelled with uranium.
 - **Ledger** (v0.2.0): every move and order recorded; IN / OUT per item per hour; how long stock (and uranium) lasts. Saved with the world.
 - **Screens**: INVENTORY / QUOTAS / PRODUCTION / LEDGER on the manager and on screens named `[Inventory]`.
+- **v0.3**: quotas check ingots first; ice, ammo and bottle supply; `[Gravel]` and `[Eject]`; `[Alert]` lights and sound; `/hinv find`; own rugged-laptop block model.
+- **v0.4**: docked ships unloaded (ore, ice, gravel) and restocked from a `[Load]` list; projector build lists feed the quotas; surplus above `[Max]` disassembled in an assembler named `[Disassemble]`.
+- **v0.5**: touch on the manager's screen (page tabs, - / + on quotas); the server's ledger page is sent to multiplayer clients.
 
 Details: `mod/HopelessInventory/README.txt`. In-game test plan: `workshop/TESTPLAN.md`.
 
-![screens](docs/screens-v0.2.0.png)
+![screens](docs/screens-v0.5.0.png)
+
+![block](docs/laptop-block.png)
 
 ## Layout
 | Path | What |
@@ -22,6 +27,9 @@ Details: `mod/HopelessInventory/README.txt`. In-game test plan: `workshop/TESTPL
 | `mod/HopelessInventory/` | The mod as installed in `%AppData%\SpaceEngineers\Mods\HopelessInventory` |
 | `sim/CoreTest.cs` | Off-game tests of every rule (sort, quotas, refineries, fuel, settings) |
 | `sim/LedgerTest.cs` | Off-game tests of the ledger (in/out, rates, save/load) |
+| `sim/V3Test.cs`, `V4Test.cs`, `V5Test.cs` | Off-game tests of v0.3 - v0.5 (ingot check, unload/restock, build list, disassembly, touch, quota edits, ledger wire) |
+| `model/` | Laptop block model generator (Blender-free mesh, `Build.cs` writes the .mwm with the game's own packers) |
+| `tools/IlCalls.cs`, `IlBody.cs`, `Enum.cs` | Read game IL to measure behaviour (Mono.Cecil) |
 | `sim/ScreenDump.cs`, `sim/raster3.py` | Screen previews rendered from the real layout code |
 | `tools/make_blocks.py` | Writes the block definitions |
 | `tools/WlCompile.cs` | Compiles the scripts with the game's own compiler and Mod whitelist |

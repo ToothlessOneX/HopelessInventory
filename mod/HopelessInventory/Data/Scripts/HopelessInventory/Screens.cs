@@ -17,10 +17,9 @@ namespace HopelessInventory
         static readonly List<MySprite> s_sprites = new List<MySprite>();
         public static int Frames;
 
-        public static void Draw(InventoryManager m, List<IMyTerminalBlock> screens, int page)
+        public static void Draw(InventoryManager m, List<IMyTerminalBlock> screens, int page, TouchUi ui)
         {
-            var own = m.Block as Sandbox.ModAPI.Ingame.IMyTextSurfaceProvider;
-            if (own != null && own.SurfaceCount > 0) DrawOn(own.GetSurface(0), m.V, page);
+            DrawOwn(m, page, ui);
             if (!m.Active) return;
             int p = page;
             foreach (var b in screens)
@@ -28,17 +27,24 @@ namespace HopelessInventory
                 var prov = b as Sandbox.ModAPI.Ingame.IMyTextSurfaceProvider; if (prov == null || prov.SurfaceCount == 0) continue;
                 int idx = Layout.SurfaceIndex(b.CustomName);
                 if (idx >= prov.SurfaceCount) idx = 0;
-                DrawOn(prov.GetSurface(idx), m.V, Layout.PageFor(b.CustomName, p++));
+                DrawOn(prov.GetSurface(idx), m.V, Layout.PageFor(b.CustomName, p++), null);
             }
         }
 
-        static void DrawOn(Sandbox.ModAPI.Ingame.IMyTextSurface s, View v, int page)
+        /// The manager's own screen; with touch on, a picked page stays (ui.Page), else pages rotate.
+        public static void DrawOwn(InventoryManager m, int page, TouchUi ui)
+        {
+            var own = m.Block as Sandbox.ModAPI.Ingame.IMyTextSurfaceProvider;
+            if (own != null && own.SurfaceCount > 0) DrawOn(own.GetSurface(0), m.V, ui != null && ui.Page >= 0 ? ui.Page : page, ui);
+        }
+
+        static void DrawOn(Sandbox.ModAPI.Ingame.IMyTextSurface s, View v, int page, TouchUi ui)
         {
             if (s.ContentType != ContentType.SCRIPT) s.ContentType = ContentType.SCRIPT;
             if (s.Script != "") s.Script = "";
             s.ScriptBackgroundColor = Color.Black;
             var vp = new RectangleF((s.TextureSize - s.SurfaceSize) / 2f, s.SurfaceSize);
-            s_sprites.Clear(); Layout.Build(v, vp, page, s_sprites);
+            s_sprites.Clear(); Layout.Build(v, vp, page, s_sprites, ui);
             using (var f = s.DrawFrame()) foreach (var sp in s_sprites) f.Add(sp);
             Frames++;
         }

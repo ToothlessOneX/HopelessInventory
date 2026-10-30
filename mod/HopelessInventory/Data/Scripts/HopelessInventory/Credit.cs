@@ -9,7 +9,7 @@ namespace HopelessInventory
     // Do not edit or tidy this table: change a byte and every saved manager loses its settings.
     static class Credit
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.5.0";
 
         static readonly byte[] Table = new byte[]
         {
@@ -25,6 +25,8 @@ namespace HopelessInventory
         public static readonly string Text;
         public static readonly string Prefix;
         public static readonly uint Seed;
+        /// The multiplayer message channel, from the identity table (Hopeless Missile uses the same rule on its own table).
+        public static readonly ushort Channel;
 
         static Credit()
         {
@@ -40,6 +42,7 @@ namespace HopelessInventory
             int slash = Text.IndexOf('/');
             Prefix = slash > 0 ? Text.Substring(0, slash) : "HopelessInventory";
             Seed = h;
+            Channel = (ushort)(20000 + (h % 40000));
         }
 
         /// The CustomData section that holds the manager's settings.
