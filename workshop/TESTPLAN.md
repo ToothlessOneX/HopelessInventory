@@ -1,4 +1,4 @@
-# Hopeless Inventory v0.5.0 -- in-game test plan
+# Hopeless Inventory v0.6.0 -- in-game test plan
 
 Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refineries, a reactor, an LCD.
 
@@ -47,3 +47,15 @@ Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refinerie
 35. With a welder in hand, aim at the screen and click. PASS: the welder does not fire; look away: it works again.
 36. Another player without access to the block clicks +. PASS: no change; server log "quota edit refused".
 37. Multiplayer: join a server that has run 10+ minutes. PASS: LEDGER page RECENT has the server's events at once (not "(kept by the server)"); "/hinv" shows "ledger pages N" growing.
+
+## v0.6.0
+38. Cargo box "Gear [Locker]", Custom Data: [Locker] / SteelPlate=20 / [Locker:<your name>] / Ingot/Uranium=5. PASS within ~10 s: the box fills with 20 plates and 5 kg uranium from cargo; walk within 4 m: your inventory gets them; RECENT "locker ..."; log "locker '...' -> <name>". Walk away: nothing more.
+39. "/hinv find steel". PASS: green outlines and GPS markers on the boxes with plates; they go after 60 s.
+40. Cut a conveyor to one cargo box. PASS within ~1 min: PLAN "CONVEYORS 1 cut off: <name>", red alert "CONVEYORS: 1 block(s) cut off"; "/hinv conveyors" outlines it red. Fix it: back to "all N blocks on one network".
+41. Projector with a blueprint, few ingots. PASS: PLAN shows parts short, ingots short and "MINE: ... Ore ..."; add refinery yield modules: the ore number goes down.
+42. Hydrogen and oxygen tanks. PASS: PLAN GAS rows with %; after 2+ minutes "lasts ...". Empty O2 below 20 %: alert "OXYGEN 18%".
+43. Dock a welder ship with a projector (blueprint of a ship) and no [Load] list. PASS: its cargo gets the parts the blueprint needs; PRODUCTION "DOCKED ... loaded ... (welder feed)".
+44. Batteries only (no reactor), drain below 15 %. PASS: refineries and assemblers switch off, alert "POWER LOW", log "POWER GUARD". Charge to 30 %: they switch on again, log "switched on again". Save while off, reload, charge: they still come on.
+45. GRAPH page after 5+ minutes. PASS: a line for uranium (and gas, busiest items); touch < > changes the item.
+46. "/hinv export". PASS: chat names the file; it is in the world's Storage folder and opens in a spreadsheet.
+47. Two "Ore A [Ore]" / "Ore B [Ore]" boxes, all ore in A. PASS: within ~20 s both are about equally full; it stops moving.

@@ -10,7 +10,7 @@
 //                    for that player (server call), and on again when the aim leaves or after 5 s of silence
 //   occlusion        a screen behind another block cannot be touched
 //
-// What touch does: page tabs (INV / QUOTA / PROD / LEDGER / AUTO) and - / + on each QUOTAS row. A quota change
+// What touch does: page tabs (INV / QUOTA / PROD / LEDGER / PLAN / GRAPH / AUTO), - / + on each QUOTAS row, < > on GRAPH. A quota change
 // is a request to the server, which checks terminal access and writes the [Quotas] line in Custom Data.
 using System;
 using System.Collections.Generic;
@@ -31,7 +31,7 @@ namespace HopelessInventory
 
     public static class Btn
     {
-        public const int None = -1, Tab = 1, Auto = 9, Minus = 20, Plus = 21;    // Tab + page
+        public const int None = -1, Tab = 1, Auto = 9, Minus = 20, Plus = 21, GraphPrev = 30, GraphNext = 31;    // Tab + page
         public static bool Repeats(int id) { return id == Minus || id == Plus; }
     }
 
@@ -39,6 +39,7 @@ namespace HopelessInventory
     /// press and repeat while held (after 0.5 s, 6 a second).
     public class TouchUi
     {
+        public int Graph;
         public int Page = -1, Hover = Btn.None, Pressed = Btn.None, Held, Draw, Clicks, Presses;
         public string HoverKey, PressedKey, Toast = ""; public int ToastUntil = -1;
         public bool Over; public float X, Y;
@@ -81,6 +82,8 @@ namespace HopelessInventory
             Clicks++;
             if (id == Btn.Auto) { Page = -1; Say("Pages rotate"); }
             else if (id >= Btn.Tab && id < Btn.Tab + Layout.Pages) Page = id - Btn.Tab;
+            else if (id == Btn.GraphPrev) Graph--;
+            else if (id == Btn.GraphNext) Graph++;
             else if ((id == Btn.Minus || id == Btn.Plus) && key != null) cmds.Add(new TouchCmd { Key = key, Sign = id == Btn.Plus ? 1 : -1 });
         }
     }

@@ -21,13 +21,18 @@ namespace HopelessInventory
         public struct Ev
         {
             public double T; public char Kind; public string Key, From, To; public double Amount;
+            public string KindName()
+            {
+                return Kind == 'S' ? "sorted" : Kind == 'R' ? "to refinery" : Kind == 'F' ? "fuel" : Kind == 'Q' ? "queued" : Kind == 'I' ? "ice" : Kind == 'A' ? "ammo" : Kind == 'B' ? "bottle" : Kind == 'G' ? "gravel out"
+                    : Kind == 'U' ? "unloaded" : Kind == 'L' ? "loaded" : Kind == 'D' ? "to disassembly" : Kind == 'K' ? "locker" : "?";
+            }
             public string Text()
             {
-                string k = Kind == 'S' ? "sorted" : Kind == 'R' ? "to refinery" : Kind == 'F' ? "fuel" : Kind == 'Q' ? "queued" : Kind == 'I' ? "ice" : Kind == 'A' ? "ammo" : Kind == 'B' ? "bottle" : Kind == 'G' ? "gravel out" : Kind == 'U' ? "unloaded" : Kind == 'L' ? "loaded" : Kind == 'D' ? "to disassembly" : "?";
+                string k = KindName();
                 return k + " " + Layout.Count(Amount) + " " + Items.Display(Key) + (Kind == 'Q' ? " on " + To : " " + From + " > " + To);
             }
         }
-        class Sample { public double T; public Dictionary<string, double> In = new Dictionary<string, double>(), Out = new Dictionary<string, double>(); }
+        class Sample { public double T; public Dictionary<string, double> In = new Dictionary<string, double>(), Out = new Dictionary<string, double>(), Stock = new Dictionary<string, double>(); }
 
         public readonly List<Ev> Events = new List<Ev>();
         public readonly Dictionary<string, double> In = new Dictionary<string, double>(), Out = new Dictionary<string, double>();
@@ -56,7 +61,7 @@ namespace HopelessInventory
             Last = t; Observations++;
             if (m_samples.Count == 0 || t - m_samples[m_samples.Count - 1].T >= SampleEvery)
             {
-                m_samples.Add(new Sample { T = t, In = new Dictionary<string, double>(In), Out = new Dictionary<string, double>(Out) });
+                m_samples.Add(new Sample { T = t, In = new Dictionary<string, double>(In), Out = new Dictionary<string, double>(Out), Stock = new Dictionary<string, double>(stock) });
                 while (m_samples.Count > 2 && t - m_samples[1].T >= Window) m_samples.RemoveAt(0);
             }
         }
@@ -95,6 +100,46 @@ namespace HopelessInventory
             var r = new List<string>(); for (int i = 0; i < l.Count && i < n; i++) r.Add(l[i].Key); return r;
         }
 
+        /// Stock of key at each sample (one a minute, the last hour); missing = 0 once the item was seen. PURE.
+        public List<KeyValuePair<double, double>> History(string key)
+        {
+            var o = new List<KeyValuePair<double, double>>(); bool seen = false;
+            foreach (var s in m_samples)
+            {
+                double v; bool has = s.Stock.TryGetValue(key, out v);
+                if (has) seen = true; else if (!seen || s.Stock.Count == 0) continue;
+                o.Add(new KeyValuePair<double, double>(s.T, v));
+            }
+            return o;
+        }
+        /// Items with stock history, most samples first.
+        public List<string> HistoryKeys()
+        {
+            var c = new Dictionary<string, int>();
+            foreach (var s in m_samples) foreach (var k in s.Stock.Keys) { int n; c.TryGetValue(k, out n); c[k] = n + 1; }
+            var l = new List<string>(c.Keys); l.Sort((a, b) => c[b] != c[a] ? c[b].CompareTo(c[a]) : string.CompareOrdinal(a, b)); return l;
+        }
+
+        /// The ledger as CSV for a spreadsheet: the events, then IN / OUT per hour and how long stock lasts. PURE.
+        public string Csv(Func<string, double> stockOf)
+        {
+            var sb = new StringBuilder();
+            sb.Append("game time,kind,item,amount,from,to\n");
+            foreach (var e in Events)
+                sb.Append(Time(e.T)).Append(',').Append(Q(e.KindName())).Append(',').Append(Q(Items.Display(e.Key))).Append(',').Append(N(e.Amount)).Append(',').Append(Q(e.From)).Append(',').Append(Q(e.To)).Append('\n');
+            sb.Append("\nitem,stock,in per hour,out per hour,lasts hours\n");
+            var keys = new List<string>(In.Keys); foreach (var k in Out.Keys) if (!keys.Contains(k)) keys.Add(k); keys.Sort(string.CompareOrdinal);
+            foreach (var k in keys)
+            {
+                double i, o; if (!Rate(k, out i, out o)) continue;
+                double h = stockOf(k), l = Lasts(h, i, o);
+                sb.Append(Q(Items.Display(k))).Append(',').Append(N(h)).Append(',').Append(N(i)).Append(',').Append(N(o)).Append(',').Append(double.IsInfinity(l) ? "" : N(l)).Append('\n');
+            }
+            return sb.ToString();
+        }
+        static string Q(string t) { t = t ?? ""; return t.IndexOf(',') >= 0 || t.IndexOf('"') >= 0 ? "\"" + t.Replace("\"", "\"\"") + "\"" : t; }
+        static string Time(double t) { try { return new DateTime((long)(t * 1e7)).ToString("yyyy-MM-dd HH:mm:ss", Inv); } catch { return N(t); } }
+
         // ------------------------------------------------------------ save / load (text, one record per line)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static string N(double d) { return d.ToString("R", Inv); }
@@ -110,6 +155,7 @@ namespace HopelessInventory
                 sb.Append("S\t").Append(N(s.T));
                 foreach (var kv in s.In) sb.Append("\ti:").Append(kv.Key).Append('=').Append(N(kv.Value));
                 foreach (var kv in s.Out) sb.Append("\to:").Append(kv.Key).Append('=').Append(N(kv.Value));
+                foreach (var kv in s.Stock) sb.Append("\ts:").Append(kv.Key).Append('=').Append(N(kv.Value));
                 sb.Append('\n');
             }
             foreach (var e in Events)
@@ -138,7 +184,7 @@ namespace HopelessInventory
                             for (int i = 2; i < f.Length; i++)
                             {
                                 int e = f[i].LastIndexOf('='); string k = f[i].Substring(2, e - 2); double v = double.Parse(f[i].Substring(e + 1), Inv);
-                                (f[i][0] == 'i' ? s.In : s.Out)[k] = v;
+                                (f[i][0] == 'i' ? s.In : f[i][0] == 's' ? s.Stock : s.Out)[k] = v;
                             }
                             l.m_samples.Add(s); break;
                         case "E":

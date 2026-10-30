@@ -45,10 +45,10 @@ namespace HopelessInventory
         public static int TotalMoves, TotalOrders, TotalBlocked, Reorders, ReorderFails;
 
         // the scan, rebuilt every cycle
-        enum Kind { Cargo, Source, Refinery, Reactor, Generator, Tank, Weapon, Eject, ShipCargo, ShipSource, Disasm }
+        enum Kind { Cargo, Source, Refinery, Reactor, Generator, Tank, Weapon, Eject, ShipCargo, ShipSource, Disasm, Locker, Character }
         class Inv { public IMyInventory I; public IMyTerminalBlock B; public Kind K; public Box Box; public Ship S; }
         /// A ship docked to the base by connector (not part of the base's own grids).
-        class Ship { public long Key; public string Name = ""; public string LoadText; public bool NoUnload; public readonly Dictionary<string, double> Have = new Dictionary<string, double>(); public int Boxes; }
+        class Ship { public long Key; public string Name = ""; public string LoadText; public bool NoUnload; public readonly List<Sandbox.ModAPI.Ingame.IMyProjector> Proj = new List<Sandbox.ModAPI.Ingame.IMyProjector>(); public readonly Dictionary<string, double> Have = new Dictionary<string, double>(); public int Boxes; }
         readonly List<Ship> m_ships = new List<Ship>();
         readonly Dictionary<long, string> m_shipNote = new Dictionary<long, string>();   // server: last unload / restock result per ship
         readonly List<IMyShipConnector> m_conns = new List<IMyShipConnector>();
@@ -59,6 +59,15 @@ namespace HopelessInventory
         int m_buildBlocks, m_buildProj; List<KeyValuePair<string, double>> m_keep = new List<KeyValuePair<string, double>>();
         string m_disNote = ""; public static int TotalUnloads, TotalLoads, TotalDisassembled;
         static readonly List<IMyCubeGrid> s_base = new List<IMyCubeGrid>(), s_ship = new List<IMyCubeGrid>();
+        // v0.6
+        readonly List<IMyBatteryBlock> m_bat = new List<IMyBatteryBlock>();
+        readonly List<IMyGasTank> m_gasTanks = new List<IMyGasTank>();
+        readonly List<IMyProductionBlock> m_prod = new List<IMyProductionBlock>();
+        readonly Dictionary<string, double> m_obs = new Dictionary<string, double>();
+        readonly List<long> m_paused = new List<long>(); bool m_pauseLoaded; string m_powerNote = "";
+        public readonly List<IMyTerminalBlock> Disconnected = new List<IMyTerminalBlock>(); int m_networkBlocks, m_networks;
+        Bill m_bill; public static int LockerGives, Balances, PowerPauses;
+        public string PowerFile { get { return "power_" + Block.EntityId + ".txt"; } }
         readonly List<Inv> m_inv = new List<Inv>();
         readonly List<IMyAssembler> m_asm = new List<IMyAssembler>();
         readonly List<IMyRefinery> m_ref = new List<IMyRefinery>();
@@ -150,7 +159,10 @@ namespace HopelessInventory
             }
             long t0 = DateTime.UtcNow.Ticks;
             Scan();
-            L.Observe(Now, m_stock);
+            m_obs.Clear(); foreach (var kv in m_stock) m_obs[kv.Key] = kv.Value;
+            if (Cfg.Gas) foreach (var t in m_gasTanks) { string k = GasKey(t); if (k == null) continue; double a; m_obs.TryGetValue(k, out a); m_obs[k] = a + t.Capacity * t.FilledRatio; }
+            L.Observe(Now, m_obs);
+            if (m_cycle % 30 == 2) ConveyorCheck();
             if (m_cycle % 4 == 3 || m_cycle < 3) BuildList();
             m_keep = Cfg.BuildList ? Plan.Merge(Cfg.Quota, m_build) : Cfg.Quota;
             Active = Session.ActiveFor(this) == this;
@@ -161,9 +173,9 @@ namespace HopelessInventory
                 V.Moves = 0; V.Orders = 0; V.Blocked = 0;
                 switch (m_cycle % 4)
                 {
-                    case 0: if (Cfg.Reactors) Reactors(); if (Cfg.Ice) Ice(); if (Cfg.Ammo) Ammo(); break;
-                    case 1: if (Cfg.Sort) Sort(); if (Cfg.Gravel) Gravel(); if (Cfg.Unload) Unload(); break;
-                    case 2: if (Cfg.Refineries) Refineries(); if (Cfg.Bottles) Bottles(); break;
+                    case 0: PowerGuard(); if (Cfg.Reactors) Reactors(); if (Cfg.Ice) Ice(); if (Cfg.Ammo) Ammo(); break;
+                    case 1: if (Cfg.Sort) Sort(); if (Cfg.Balance) Balance(); if (Cfg.Gravel) Gravel(); if (Cfg.Unload) Unload(); break;
+                    case 2: if (Cfg.Refineries) Refineries(); if (Cfg.Bottles) Bottles(); if (Cfg.Locker) Lockers(); break;
                     case 3: if (Cfg.Quotas) Quotas(); if (Cfg.Restock) Restock(); if (Cfg.Disassemble) Disassemble(); break;
                 }
             }
@@ -215,7 +227,7 @@ namespace HopelessInventory
         void Scan()
         {
             m_inv.Clear(); m_asm.Clear(); m_ref.Clear(); m_rea.Clear(); m_screens.Clear(); m_alertLights.Clear(); m_alertSounds.Clear(); m_stock.Clear(); m_queued.Clear(); Grids.Clear();
-            m_ships.Clear(); m_conns.Clear(); m_dis.Clear(); m_disq.Clear(); m_proj.Clear();
+            m_ships.Clear(); m_conns.Clear(); m_dis.Clear(); m_disq.Clear(); m_proj.Clear(); m_bat.Clear(); m_gasTanks.Clear(); m_prod.Clear();
             MyAPIGateway.GridGroups.GetGroup(Block.CubeGrid, Cfg.DockedShips ? GridLinkTypeEnum.Physical : GridLinkTypeEnum.Mechanical, Grids);
             int id = 0;
             foreach (var g in Grids)
@@ -230,6 +242,9 @@ namespace HopelessInventory
                     var pj = tb as Sandbox.ModAPI.Ingame.IMyProjector;
                     if (pj != null && pj.IsFunctional && pj.Enabled && pj.IsProjecting && !Items.Has(name, Items.NoAutoTag)) m_proj.Add(pj);
                     var cn = tb as IMyShipConnector; if (cn != null && cn.IsConnected) m_conns.Add(cn);
+                    var bt = tb as IMyBatteryBlock; if (bt != null && bt.IsFunctional) m_bat.Add(bt);
+                    var gt = tb as IMyGasTank; if (gt != null && gt.IsFunctional) m_gasTanks.Add(gt);
+                    var pb = tb as IMyProductionBlock; if (pb != null && pb.IsFunctional && !Items.Has(name, Items.NoAutoTag) && (pb is IMyRefinery || pb is IMyAssembler)) m_prod.Add(pb);
                     if (Items.Has(name, Items.AlertTag))
                     {
                         var lt = tb as Sandbox.ModAPI.Ingame.IMyLightingBlock; if (lt != null) m_alertLights.Add(lt);
@@ -264,6 +279,7 @@ namespace HopelessInventory
                     }
                     var re = tb as IMyReactor;
                     if (re != null) { if (re.IsFunctional && !Items.Has(name, Items.NoAutoTag)) { m_rea.Add(re); Add(ref id, tb, tb.GetInventory(0), Kind.Reactor, false); } continue; }
+                    if (tb is IMyCargoContainer && Items.Has(name, Items.LockerTag)) { Add(ref id, tb, tb.GetInventory(0), Kind.Locker, locked); continue; }
                     if (tb is IMyCargoContainer) { Add(ref id, tb, tb.GetInventory(0), Kind.Cargo, locked); continue; }
                     bool noAuto = Items.Has(name, Items.NoAutoTag) || locked || !tb.IsFunctional;
                     if (tb is Sandbox.ModAPI.Ingame.IMyGasGenerator) { if (!noAuto) Add(ref id, tb, tb.GetInventory(0), Kind.Generator, false); continue; }
@@ -298,6 +314,7 @@ namespace HopelessInventory
                         var tb = (IMyTerminalBlock)sl.FatBlock;
                         if (!Friendly(tb)) continue;
                         if (ship.LoadText == null && LoadList.Has(tb.CustomData)) ship.LoadText = tb.CustomData;
+                        var sp = tb as Sandbox.ModAPI.Ingame.IMyProjector; if (sp != null && sp.IsFunctional && sp.Enabled && sp.IsProjecting) ship.Proj.Add(sp);
                         if (!tb.HasInventory) continue;
                         for (int i = 0; i < tb.InventoryCount; i++) Count(tb.GetInventory(i), ship.Have);
                         string name = tb.CustomName ?? ""; bool locked = Items.Has(name, Items.LockTag);
@@ -324,7 +341,7 @@ namespace HopelessInventory
             var box = new Box { Id = id++, Name = b.CustomName ?? "", Locked = locked, Source = k == Kind.Cargo || k == Kind.Source };
             if (k == Kind.Cargo) box.Tags.AddRange(Items.TagsOf(box.Name));
             var ii = (IngameInv)inv;
-            box.Free = Math.Max(0, (double)ii.MaxVolume - (double)ii.CurrentVolume);
+            box.Free = Math.Max(0, (double)ii.MaxVolume - (double)ii.CurrentVolume); box.Cap = (double)ii.MaxVolume;
             Count(inv, box.Items);
             var iv = new Inv { I = inv, B = b, K = k, Box = box }; m_inv.Add(iv); return iv;
         }
@@ -392,7 +409,7 @@ namespace HopelessInventory
         }
 
         // ------------------------------------------------------------ move items (conveyor check on)
-        bool Do(Move m)
+        bool Do(Move m, bool conveyor = true)
         {
             var src = m_inv[m.From].I; var dst = m_inv[m.To].I;
             double left = m.Amount; bool any = false;
@@ -404,17 +421,17 @@ namespace HopelessInventory
                 double amt = Math.Min(left, (double)items[idx].Amount);
                 if (Whole(m.Key)) amt = Math.Floor(amt);
                 if (amt <= 0) break;
-                if (!src.TransferItemTo(dst, idx, null, true, (MyFixedPoint)amt, true)) { V.Blocked++; TotalBlocked++; break; }
+                if (!src.TransferItemTo(dst, idx, null, true, (MyFixedPoint)amt, conveyor)) { V.Blocked++; TotalBlocked++; break; }
                 any = true; left -= amt;
             }
             if (any) { V.Moves++; TotalMoves++; }
             return any;
         }
 
-        int Run(List<Move> moves, string what, char kind)
+        int Run(List<Move> moves, string what, char kind, bool conveyor = true)
         {
             int ok = 0; double t = Now;
-            foreach (var m in moves) if (Do(m)) { ok++; L.Add(t, kind, m.Key, m.Amount, m_inv[m.From].Box.Name, m_inv[m.To].Box.Name); }
+            foreach (var m in moves) if (Do(m, conveyor)) { ok++; L.Add(t, kind, m.Key, m.Amount, m_inv[m.From].Box.Name, m_inv[m.To].Box.Name); }
             if (moves.Count > 0) Credit.Log("manager " + Id + " " + what + ": " + ok + " of " + moves.Count + " move(s) done" + (V.Blocked > 0 ? ", " + V.Blocked + " blocked by conveyors" : "")
                 + " (first: " + Describe(moves[0]) + ")");
             return ok;
@@ -664,14 +681,17 @@ namespace HopelessInventory
             var baseCargo = Boxes(i => i.K == Kind.Cargo);
             foreach (var sh in m_ships)
             {
-                if (sh.LoadText == null) continue;
                 var probs = new List<string>(); var load = LoadList.Parse(sh.LoadText, probs);
+                // welder feed: the parts the ship's own projectors still need are added to its list (the larger amount wins)
+                Dictionary<string, double> feed = null;
+                if (Cfg.WelderFeed && sh.Proj.Count > 0) { feed = new Dictionary<string, double>(); int nb; Parts(sh.Proj, feed, out nb); load = Plan.Merge(load, feed); }
+                if (load.Count == 0) continue;
                 var shortOut = new Dictionary<string, double>();
                 var mv = Plan.Restock(load, sh.Have, baseCargo, ShipBoxes(sh, false), Vol, Whole, 20, shortOut);
                 int ok = mv.Count > 0 ? Run(mv, "restock '" + sh.Name + "'", 'L') : 0; TotalLoads += ok;
                 string n;
                 if (shortOut.Count > 0) { var e = shortOut.GetEnumerator(); e.MoveNext(); n = "!load list short: " + Items.Display(e.Current.Key) + " " + (Whole(e.Current.Key) ? Layout.Count(e.Current.Value) : Layout.Kg(e.Current.Value)) + (shortOut.Count > 1 ? " (+" + (shortOut.Count - 1) + ")" : ""); }
-                else n = ok > 0 ? "loaded " + ok + " item type(s)" : "load list full";
+                else n = ok > 0 ? "loaded " + ok + " item type(s)" + (feed != null ? " (welder feed)" : "") : (feed != null ? "welder feed: parts on board" : "load list full");
                 if (probs.Count > 0) n = "!load list problem: " + probs[0];
                 string old; m_shipNote.TryGetValue(sh.Key, out old);
                 if (old == null || !old.StartsWith("unloaded") || n.StartsWith("!") || ok > 0) m_shipNote[sh.Key] = n;
@@ -682,31 +702,204 @@ namespace HopelessInventory
         void BuildList()
         {
             var b = new Dictionary<string, double>(); int blocks = 0;
-            if (Cfg.BuildList)
-                foreach (var p in m_proj)
-                {
-                    Dictionary<MyDefinitionBase, int> left = null;
-                    try { left = p.RemainingBlocksPerType; } catch (Exception e) { Credit.Log("manager " + Id + ": projector '" + p.CustomName + "' build list failed: " + e.Message); }
-                    if (left == null) continue;
-                    foreach (var kv in left) { AddParts(b, kv.Key as MyCubeBlockDefinition, kv.Value); blocks += kv.Value; }
-                    // measured (MyProjectorBase.UpdateStats): blocks with no FatBlock (armor) are only counted in RemainingArmorBlocks,
-                    // not per type, so they are found here: every projected slim-only block the projector does not report AlreadyBuilt
-                    var mp = p as Sandbox.ModAPI.IMyProjector;
-                    if (p.RemainingArmorBlocks > 0 && mp != null && mp.ProjectedGrid != null)
-                    {
-                        s_slims.Clear(); mp.ProjectedGrid.GetBlocks(s_slims, x => x.FatBlock == null);
-                        int n = 0;
-                        foreach (var sl in s_slims)
-                        {
-                            if (++n > 20000) break;
-                            if (mp.CanBuild(sl, false) == BuildCheckResult.AlreadyBuilt) continue;
-                            AddParts(b, sl.BlockDefinition as MyCubeBlockDefinition, 1); blocks++;
-                        }
-                        s_slims.Clear();
-                    }
-                }
+            if (Cfg.BuildList) Parts(m_proj, b, out blocks);
             if (blocks != m_buildBlocks && m_cycle % 4 == 3) Credit.Log("manager " + Id + " build list: " + blocks + " block(s) left on " + m_proj.Count + " projector(s), " + b.Count + " part type(s)");
             m_build = b; m_buildBlocks = blocks; m_buildProj = m_proj.Count;
+            // blueprint planner: what the build list still costs in parts, ingots and ore to mine
+            m_bill = b.Count > 0 ? Bill.Of(b, m_stock, PerUnit, OreForIngot) : null;
+        }
+
+        /// Parts that projectors still need: every block left x its components.
+        void Parts(List<Sandbox.ModAPI.Ingame.IMyProjector> projectors, Dictionary<string, double> b, out int blocks)
+        {
+            blocks = 0;
+            foreach (var p in projectors)
+            {
+                Dictionary<MyDefinitionBase, int> left = null;
+                try { left = p.RemainingBlocksPerType; } catch (Exception e) { Credit.Log("manager " + Id + ": projector '" + p.CustomName + "' build list failed: " + e.Message); }
+                if (left == null) continue;
+                foreach (var kv in left) { AddParts(b, kv.Key as MyCubeBlockDefinition, kv.Value); blocks += kv.Value; }
+                // measured (MyProjectorBase.UpdateStats): blocks with no FatBlock (armor) are only counted in RemainingArmorBlocks,
+                // not per type, so they are found here: every projected slim-only block the projector does not report AlreadyBuilt
+                var mp = p as Sandbox.ModAPI.IMyProjector;
+                if (p.RemainingArmorBlocks > 0 && mp != null && mp.ProjectedGrid != null)
+                {
+                    s_slims.Clear(); mp.ProjectedGrid.GetBlocks(s_slims, x => x.FatBlock == null);
+                    int n = 0;
+                    foreach (var sl in s_slims)
+                    {
+                        if (++n > 20000) break;
+                        if (mp.CanBuild(sl, false) == BuildCheckResult.AlreadyBuilt) continue;
+                        AddParts(b, sl.BlockDefinition as MyCubeBlockDefinition, 1); blocks++;
+                    }
+                    s_slims.Clear();
+                }
+            }
+        }
+
+        /// Ore for one kg of an ingot. Measured (MyRefinery.ChangeRequirementsToResults): result = blueprint result x
+        /// MaterialEfficiency x the "Effectiveness" upgrade value; the best refinery on the base is used. Same-name ore first.
+        static Dictionary<string, KeyValuePair<string, double>> s_ore;
+        bool OreForIngot(string ingot, out string ore, out double ratio)
+        {
+            ore = null; ratio = 0;
+            if (s_ore == null)
+            {
+                s_ore = new Dictionary<string, KeyValuePair<string, double>>();
+                foreach (var d in MyDefinitionManager.Static.GetBlueprintDefinitions())
+                {
+                    if (d.Prerequisites == null || d.Results == null || d.Prerequisites.Length != 1 || d.Results.Length == 0) continue;
+                    var pre = d.Prerequisites[0]; if (pre.Id.TypeId.ToString() != "MyObjectBuilder_Ore") continue;
+                    foreach (var r in d.Results)
+                    {
+                        if (r.Id.TypeId.ToString() != "MyObjectBuilder_Ingot" || (double)r.Amount <= 0) continue;
+                        string ik = Items.Key(r.Id.TypeId.ToString(), r.Id.SubtypeName), ok = Items.Key(pre.Id.TypeId.ToString(), pre.Id.SubtypeName);
+                        KeyValuePair<string, double> old; bool same = pre.Id.SubtypeName == r.Id.SubtypeName;
+                        if (s_ore.TryGetValue(ik, out old) && !(same && Items.SubOf(old.Key) != r.Id.SubtypeName)) continue;
+                        s_ore[ik] = new KeyValuePair<string, double>(ok, (double)pre.Amount / (double)r.Amount);
+                    }
+                }
+                Credit.Log("blueprint planner: " + s_ore.Count + " ingot(s) with a refinery recipe");
+            }
+            KeyValuePair<string, double> e; if (!s_ore.TryGetValue(ingot, out e)) return false;
+            double best = 0;
+            foreach (var rf in m_ref)
+            {
+                var rd = rf.SlimBlock.BlockDefinition as MyRefineryDefinition; if (rd == null) continue;
+                float eff; if (!rf.UpgradeValues.TryGetValue("Effectiveness", out eff)) eff = 1;
+                best = Math.Max(best, rd.MaterialEfficiency * eff);
+            }
+            if (best <= 0) best = 1;
+            ore = e.Key; ratio = e.Value / best; return true;
+        }
+
+        static string GasKey(IMyGasTank t)
+        {
+            var d = t.SlimBlock.BlockDefinition as MyGasTankDefinition; return d == null ? null : "Gas/" + d.StoredGasId.SubtypeName;
+        }
+
+        // ------------------------------------------------------------ v0.6 stages
+        /// Boxes with the same tag kept equally full.
+        void Balance()
+        {
+            var mv = Plan.Balance(Boxes(i => i.K == Kind.Cargo), Vol, Whole, 15, 0.05);
+            if (mv.Count > 0) Balances += Run(mv, "balance", 'S');
+        }
+
+        /// Battery charge low: refineries and assemblers off (not [NoAuto]); on again at PowerResume %. Only ours are switched on.
+        void PowerGuard()
+        {
+            if (!m_pauseLoaded) LoadPaused();
+            double cur = 0, max = 0; foreach (var b in m_bat) { cur += b.CurrentStoredPower; max += b.MaxStoredPower; }
+            if (max <= 0) { m_powerNote = ""; if (m_paused.Count > 0) Resume("no working batteries"); return; }
+            double pct = 100 * cur / max;
+            bool want = Cfg.PowerGuard && Plan.PowerPause(m_paused.Count > 0, pct, Cfg.PowerLow, Cfg.PowerResume);
+            if (want && m_paused.Count == 0)
+            {
+                foreach (var p in m_prod) if (p.Enabled && !Items.Has(p.CustomName ?? "", Items.DisassembleTag)) { p.Enabled = false; m_paused.Add(p.EntityId); }
+                if (m_paused.Count > 0) { PowerPauses++; SavePaused(); Credit.Log("manager " + Id + " POWER GUARD: batteries " + pct.ToString("0") + "% < " + Cfg.PowerLow + "%: " + m_paused.Count + " refineries/assemblers switched off"); }
+            }
+            else if (!want && m_paused.Count > 0) Resume("batteries " + pct.ToString("0") + "%");
+            m_powerNote = m_paused.Count > 0 ? "!POWER  batteries " + pct.ToString("0") + "%: " + m_paused.Count + " blocks off until " + Cfg.PowerResume + "%"
+                : "POWER  batteries " + pct.ToString("0") + "% (" + m_bat.Count + "), production on";
+        }
+        void Resume(string why)
+        {
+            int n = 0;
+            foreach (var id in m_paused) { var f = MyAPIGateway.Entities.GetEntityById(id) as IMyFunctionalBlock; if (f != null && !f.Closed && !f.Enabled) { f.Enabled = true; n++; } }
+            Credit.Log("manager " + Id + " power guard: " + why + ": " + n + " of " + m_paused.Count + " blocks switched on again");
+            m_paused.Clear(); SavePaused();
+        }
+        /// The list of blocks we switched off is kept in world storage, so a save while paused does not leave them off for good.
+        void LoadPaused()
+        {
+            m_pauseLoaded = true;
+            try
+            {
+                if (!MyAPIGateway.Utilities.FileExistsInWorldStorage(PowerFile, typeof(InventoryManager))) return;
+                using (var r = MyAPIGateway.Utilities.ReadFileInWorldStorage(PowerFile, typeof(InventoryManager)))
+                    foreach (var l in r.ReadToEnd().Split('\n')) { long id; if (long.TryParse(l.Trim(), out id)) m_paused.Add(id); }
+                if (m_paused.Count > 0) Credit.Log("manager " + Id + " power guard: " + m_paused.Count + " paused blocks loaded");
+            }
+            catch (Exception e) { Credit.Log("manager " + Id + " power list load failed: " + e.Message); }
+        }
+        void SavePaused()
+        {
+            try { using (var w = MyAPIGateway.Utilities.WriteFileInWorldStorage(PowerFile, typeof(InventoryManager))) w.Write(string.Join("\n", m_paused)); }
+            catch (Exception e) { Credit.Log("manager " + Id + " power list save failed: " + e.Message); }
+        }
+
+        /// [Locker] boxes are kept stocked from cargo; a player near one gets their list into their own inventory.
+        static readonly List<IMyPlayer> s_players = new List<IMyPlayer>();
+        void Lockers()
+        {
+            var lockers = new List<Inv>(); foreach (var i in m_inv) if (i.K == Kind.Locker && !i.Box.Locked) lockers.Add(i);
+            if (lockers.Count == 0) return;
+            s_players.Clear(); MyAPIGateway.Players.GetPlayers(s_players);
+            var names = new List<string>(); foreach (var p in s_players) names.Add(p.DisplayName);
+            var cargo = Boxes(i => i.K == Kind.Cargo);
+            foreach (var lk in lockers)
+            {
+                string cd = lk.B.CustomData;
+                var stock = LoadList.LockerStock(cd, names); if (stock.Count == 0) continue;
+                var mv = Plan.Restock(stock, lk.Box.Items, cargo, new List<Box> { lk.Box }, Vol, Whole, 10, null);
+                if (mv.Count > 0) Run(mv, "locker '" + lk.Box.Name + "' stock", 'K');
+                foreach (var p in s_players)
+                {
+                    var ch = p.Character; if (ch == null || ch.IsDead) continue;
+                    double reach = Cfg.LockerReach + lk.B.CubeGrid.GridSize * 0.5;
+                    if (Vector3D.DistanceSquared(ch.WorldMatrix.Translation, lk.B.WorldMatrix.Translation) > reach * reach) continue;
+                    if (!lk.B.HasPlayerAccess(p.IdentityId)) continue;
+                    var ci = ch.GetInventory(0) as IMyInventory; if (ci == null) continue;
+                    int id = m_inv.Count; var iv = Add(ref id, lk.B, ci, Kind.Character, false); iv.Box.Name = p.DisplayName; iv.B = null;
+                    var list = LoadList.Locker(cd, p.DisplayName, null);
+                    var give = Plan.Restock(list, iv.Box.Items, new List<Box> { lk.Box }, new List<Box> { iv.Box }, Vol, Whole, 10, null);
+                    if (give.Count > 0) { int ok = Run(give, "locker '" + lk.Box.Name + "' -> " + p.DisplayName, 'K', false); LockerGives += ok; }
+                }
+            }
+        }
+
+        /// Which blocks with an inventory are not on the main conveyor network (game's own reachability test, per block).
+        void ConveyorCheck()
+        {
+            var reps = new List<IMyInventory>(); var groups = new List<List<IMyTerminalBlock>>(); var seen = new HashSet<long>();
+            var order = new List<Inv>(); foreach (var i in m_inv) if (i.K == Kind.Cargo) order.Add(i);
+            foreach (var i in m_inv) if (i.K != Kind.Cargo && i.K != Kind.ShipCargo && i.K != Kind.ShipSource && i.K != Kind.Character && i.B != null) order.Add(i);
+            int calls = 0;
+            foreach (var i in order)
+            {
+                if (!seen.Add(i.B.EntityId) || seen.Count > 300) continue;
+                int g = -1;
+                for (int k = 0; k < reps.Count && g < 0; k++) { calls++; if (((IngameInv)reps[k]).IsConnectedTo(i.I)) g = k; }
+                if (g < 0) { reps.Add(i.I); groups.Add(new List<IMyTerminalBlock>()); g = groups.Count - 1; }
+                groups[g].Add(i.B);
+            }
+            Disconnected.Clear(); int main = -1;
+            for (int k = 0; k < groups.Count; k++) if (main < 0 || groups[k].Count > groups[main].Count) main = k;
+            for (int k = 0; k < groups.Count; k++) if (k != main) Disconnected.AddRange(groups[k]);
+            m_networks = groups.Count; m_networkBlocks = main >= 0 ? groups[main].Count : 0;
+            if (Disconnected.Count > 0 && m_cycle % 120 == 2) Credit.Log("manager " + Id + " conveyors: " + Disconnected.Count + " block(s) not on the main network (" + groups.Count + " networks, " + calls + " checks): " + Names(Disconnected, 5));
+        }
+        static string Names(List<IMyTerminalBlock> l, int n) { var o = new List<string>(); for (int i = 0; i < l.Count && i < n; i++) o.Add(l[i].CustomName); return string.Join(", ", o) + (l.Count > n ? " (+" + (l.Count - n) + ")" : ""); }
+
+        /// "/hinv export": the ledger as CSV in this world's storage folder.
+        public string Export()
+        {
+            string f = "ledger_" + Block.EntityId + ".csv";
+            using (var w = MyAPIGateway.Utilities.WriteFileInWorldStorage(f, typeof(InventoryManager))) w.Write(L.Csv(k => { double h; m_obs.TryGetValue(k, out h); return h; }));
+            return f;
+        }
+
+        /// Blocks that hold an item matching the text (for the find highlight).
+        public List<IMyTerminalBlock> FindBlocks(string term)
+        {
+            var o = new List<IMyTerminalBlock>(); term = term.ToLowerInvariant();
+            foreach (var i in m_inv)
+            {
+                if (i.B == null || o.Contains(i.B)) continue;
+                foreach (var kv in i.Box.Items) if (Items.Display(kv.Key).ToLowerInvariant().Contains(term) || kv.Key.ToLowerInvariant().Contains(term)) { o.Add(i.B); break; }
+            }
+            return o;
         }
 
         static void AddParts(Dictionary<string, double> b, MyCubeBlockDefinition cb, int count)
@@ -833,7 +1026,7 @@ namespace HopelessInventory
             V.Ledger.Clear(); V.Events.Clear(); V.LedgerHours = L.WindowHours; V.LedgerServer = Session.IsServer;
             foreach (var k in L.Busiest(8))
             {
-                double i, o, h; L.Rate(k, out i, out o); m_stock.TryGetValue(k, out h);
+                double i, o, h; L.Rate(k, out i, out o); m_obs.TryGetValue(k, out h);
                 V.Ledger.Add(new View.Row { Name = Items.Display(k), Have = h, Target = i, Queued = o, Text = Layout.Hours(Ledger.Lasts(h, i, o)) });
             }
             double now = Now;
@@ -860,6 +1053,26 @@ namespace HopelessInventory
                 string n; m_shipNote.TryGetValue(sh.Key, out n);
                 V.Extra.Add((n != null && n.StartsWith("!") ? "!" : "") + "DOCKED " + Layout.Trim(sh.Name, 16) + "  " + (n != null ? n.TrimStart('!') : sh.Boxes + " box(es)" + (sh.LoadText != null ? ", [Load] list" : "") + (sh.NoUnload ? ", [NoUnload]" : "")));
             }
+            // PLAN page: gas rows, then the text (View.FillPlan, PURE, shared with the preview)
+            V.Gas.Clear();
+            if (Cfg.Gas)
+            {
+                var cap = new Dictionary<string, double>(); var have = new Dictionary<string, double>();
+                foreach (var t in m_gasTanks) { string k = GasKey(t); if (k == null) continue; double a; cap.TryGetValue(k, out a); cap[k] = a + t.Capacity; have.TryGetValue(k, out a); have[k] = a + t.Capacity * t.FilledRatio; }
+                foreach (var kv in cap)
+                {
+                    double gi, go; string lasts = L.Rate(kv.Key, out gi, out go) ? Layout.Hours(Ledger.Lasts(have[kv.Key], gi, go)) : "measuring";
+                    V.Gas.Add(new View.Row { Name = Items.SubOf(kv.Key).ToUpperInvariant(), Key = kv.Key, Have = have[kv.Key], Target = kv.Value, Text = lasts });
+                }
+            }
+            double bc = 0, bm = 0; foreach (var b in m_bat) { bc += b.CurrentStoredPower; bm += b.MaxStoredPower; }
+            var cut = new List<string>(); foreach (var b in Disconnected) cut.Add(b.CustomName);
+            V.FillPlan(m_bill, m_buildBlocks, m_proj.Count, Cfg.Gas, bm > 0 ? 100 * bc / bm : -1, m_bat.Count, m_paused.Count, Cfg.PowerGuard, Cfg.PowerLow, Cfg.PowerResume, m_networks, m_networkBlocks, cut);
+            // GRAPH page: uranium, gas, then the busiest items (stock a minute apart, the last hour)
+            var gk = new List<string>(); if (m_rea.Count > 0) { string fk = FuelKey(m_rea[0]); if (fk != null) gk.Add(fk); }
+            foreach (var g in V.Gas) gk.Add(g.Key);
+            V.FillGraphs(L, gk, Whole);
+            V.GraphPick = m_cycle / 5 / Layout.Pages;
             // alerts
             V.Alerts.Clear();
             if (Cfg.Alerts)
@@ -868,6 +1081,9 @@ namespace HopelessInventory
                 double fh;
                 if (V.FuelLasts.EndsWith("h") && double.TryParse(V.FuelLasts.TrimEnd('h'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out fh) && fh < Cfg.FuelAlertHours) V.Alerts.Add("URANIUM LASTS " + V.FuelLasts);
                 foreach (var r in V.Reactors) if (r.Have <= 0) { V.Alerts.Add("REACTOR EMPTY: " + r.Name); break; }
+                foreach (var g in V.Gas) if (g.Target > 0 && 100 * g.Have / g.Target < Cfg.GasAlert) V.Alerts.Add(g.Name + " " + Layout.Pct(g.Have / g.Target));
+                if (m_paused.Count > 0) V.Alerts.Add("POWER LOW: production off");
+                if (Disconnected.Count > 0) V.Alerts.Add("CONVEYORS: " + Disconnected.Count + " block(s) cut off");
                 if (V.Needs.Count > 0) V.Alerts.Add("QUOTA WAITING: " + V.Needs[0] + (V.Needs.Count > 1 ? " (+" + (V.Needs.Count - 1) + ")" : ""));
             }
         }
@@ -879,14 +1095,15 @@ namespace HopelessInventory
             sb.Append("Ship: ").Append(Grids.Count).Append(" grid(s), ").Append(m_inv.Count).Append(" inventories\n");
             sb.Append("Assemblers ").Append(m_asm.Count).Append(", refineries ").Append(m_ref.Count).Append(", reactors ").Append(m_rea.Count).Append(", [Inventory] screens ").Append(m_screens.Count).Append('\n');
             sb.Append("Last cycle: moved ").Append(V.Moves).Append(", queued ").Append(V.Orders).Append(", blocked ").Append(V.Blocked).Append('\n');
-            sb.Append("Features: ").Append(Cfg.Sort ? "sort " : "").Append(Cfg.Quotas ? "quotas " : "").Append(Cfg.Refineries ? "refineries " : "").Append(Cfg.Reactors ? "reactors " : "").Append(Cfg.Ice ? "ice " : "").Append(Cfg.Ammo ? "ammo " : "").Append(Cfg.Bottles ? "bottles " : "").Append(Cfg.Gravel ? "gravel " : "").Append(Cfg.Alerts ? "alerts " : "").Append(Cfg.Unload ? "unload " : "").Append(Cfg.Restock ? "restock " : "").Append(Cfg.BuildList ? "buildlist " : "").Append(Cfg.Disassemble ? "disassemble " : "").Append(Cfg.Screens ? "screens" : "").Append('\n');
+            sb.Append("Features: ").Append(Cfg.Sort ? "sort " : "").Append(Cfg.Quotas ? "quotas " : "").Append(Cfg.Refineries ? "refineries " : "").Append(Cfg.Reactors ? "reactors " : "").Append(Cfg.Ice ? "ice " : "").Append(Cfg.Ammo ? "ammo " : "").Append(Cfg.Bottles ? "bottles " : "").Append(Cfg.Gravel ? "gravel " : "").Append(Cfg.Alerts ? "alerts " : "").Append(Cfg.Unload ? "unload " : "").Append(Cfg.Restock ? "restock " : "").Append(Cfg.BuildList ? "buildlist " : "").Append(Cfg.Disassemble ? "disassemble " : "").Append(Cfg.Locker ? "locker " : "").Append(Cfg.WelderFeed ? "welderfeed " : "").Append(Cfg.PowerGuard ? "powerguard " : "").Append(Cfg.Balance ? "balance " : "").Append(Cfg.Gas ? "gas " : "").Append(Cfg.Screens ? "screens" : "").Append('\n');
             sb.Append("Docked ships: ").Append(m_ships.Count).Append(", projectors: ").Append(m_proj.Count).Append(" (").Append(m_buildBlocks).Append(" blocks left), disassemblers: ").Append(m_dis.Count).Append('\n');
             foreach (var e in V.Extra) sb.Append("  ").Append(e.TrimStart('!')).Append('\n');
             sb.Append("Ledger: ").Append(L.Events.Count).Append(" events, ").Append(L.In.Count + L.Out.Count).Append(" item totals, rates over ").Append((L.WindowHours * 60).ToString("0")).Append(" min").Append(Session.IsServer ? "" : " (this machine only)").Append('\n');
             if (Cfg.Problems.Count > 0) sb.Append("Custom Data problems: ").Append(string.Join("; ", Cfg.Problems)).Append('\n');
             if (m_errors > 0) sb.Append("Errors: ").Append(m_errors).Append(" (last: ").Append(m_lastErr).Append(")\n");
             if (V.Alerts.Count > 0) sb.Append("ALERTS: ").Append(string.Join("; ", V.Alerts)).Append('\n');
-            sb.Append("Tags: [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc] [Gravel] on cargo; [Lock] = never touched; [NoAuto] on assemblers, refineries, reactors, generators, tanks, guns; [Inventory] on screens; [Alert] on lights and sound blocks; [Eject] on connectors; [NoUnload] on a docking connector; [Disassemble] on one assembler; [NoAuto] on a projector = not in the build list.\n");
+            sb.Append("Tags: [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc] [Gravel] on cargo; [Lock] = never touched; [NoAuto] on assemblers, refineries, reactors, generators, tanks, guns; [Inventory] on screens; [Alert] on lights and sound blocks; [Eject] on connectors; [NoUnload] on a docking connector; [Disassemble] on one assembler; [NoAuto] on a projector = not in the build list; [Locker] on a cargo box.\n");
+            foreach (var p in V.Plan) if (p != "#GAS") sb.Append(p.StartsWith("#") ? "" : "  ").Append(p.TrimStart('#', '!')).Append('\n');
         }
     }
 }

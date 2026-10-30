@@ -50,6 +50,20 @@ class S {
     ui.Say("Motor +25 (sent)"); Dump("pb_touch_q", v, pb, 1, ui);
     var ui2 = new TouchUi { Page = 0 }; Dump("pb_touch_inv", v, pb, 0, ui2);
     var ui3 = new TouchUi { Page = 2 }; Dump("pb_touch_prod", v, pb, 2, ui3);
+    // v0.6: PLAN and GRAPH from the real planners (Bill.Of, View.FillPlan, View.FillGraphs) on a real Ledger hour
+    Func<string, List<KeyValuePair<string, double>>> per = k => k == "Component/SteelPlate" ? new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("Ingot/Iron", 21) } :
+      k == "Component/Motor" ? new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("Ingot/Iron", 20), new KeyValuePair<string, double>("Ingot/Nickel", 5) } :
+      k == "Component/Construction" ? new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("Ingot/Iron", 8) } : null;
+    OreFor of = (string ig, out string o, out double r) => { o = "Ore/" + ig.Substring(6); r = ig == "Ingot/Iron" ? 1 / 0.7 : 1 / 0.4; return true; };
+    var bstock = new Dictionary<string, double> { { "Component/SteelPlate", 1240 }, { "Component/Motor", 40 }, { "Component/Construction", 512 }, { "Ingot/Iron", 9000 }, { "Ingot/Nickel", 30 }, { "Ore/Iron", 4000 } };
+    var bill = Bill.Of(new Dictionary<string, double> { { "Component/SteelPlate", 2400 }, { "Component/Motor", 120 }, { "Component/Construction", 900 } }, bstock, per, of);
+    v.Gas.Add(new View.Row { Name = "HYDROGEN", Key = "Gas/Hydrogen", Have = 2.1e6, Target = 5e6, Text = "6.2h" }); v.Gas.Add(new View.Row { Name = "OXYGEN", Key = "Gas/Oxygen", Have = 0.18e6, Target = 1e6, Text = "1.4h" });
+    v.FillPlan(bill, 412, 1, true, 63, 4, 0, true, 15, 30, 2, 41, new List<string> { "Cargo 7", "Gatling Turret 2" });
+    v.FillGraphs(L, new List<string> { "Ingot/Uranium" }, k => k.StartsWith("Component/"));
+    var u6 = new TouchUi { Page = 4 }; Dump("pb_plan", v, pb, 4, u6);
+    var u7 = new TouchUi { Page = 5 }; Dump("pb_graph", v, pb, 5, u7);
+    var u8 = new TouchUi { Page = 5, Graph = 1 }; Dump("pb_graph2", v, pb, 5, u8);
+    Dump("lcd_plan", v, lcd, 4);
     var sb = new View { Ship = "Hopeless Base", State = "STANDBY", Note = "another manager runs this ship" }; Dump("pb_standby", sb, pb, 0);
   }
 }

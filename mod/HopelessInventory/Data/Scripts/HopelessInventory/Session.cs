@@ -36,6 +36,7 @@ namespace HopelessInventory
             try { MyAPIGateway.Utilities.MessageEnteredSender -= OnChat; } catch { }
             try { if (s_net) MyAPIGateway.Multiplayer.UnregisterSecureMessageHandler(Credit.Channel, OnMessage); } catch { }
             InvTouch.Unload();
+            try { ClearMarks(); } catch { }
             s_all.Clear();
         }
 
@@ -55,6 +56,49 @@ namespace HopelessInventory
                 if (!MyAPIGateway.Utilities.IsDedicated) InvTouch.ClientTick(s_tick, s_all);
             }
             catch (Exception e) { if (s_tick % 600 == 1) Credit.Log("touch tick error: " + e.Message); }
+        }
+
+        // ---------------- outlines and GPS markers (this machine only) ----------------
+        class Mark { public IMyTerminalBlock B; public VRageMath.Color C; public DateTime Until; public IMyGps Gps; }
+        static readonly List<Mark> s_marks = new List<Mark>();
+        public static int Outlined;
+        static void Highlight(List<IMyTerminalBlock> blocks, VRageMath.Color c, string label)
+        {
+            if (MyAPIGateway.Utilities.IsDedicated) return;
+            ClearMarks();
+            int n = 0;
+            foreach (var b in blocks)
+            {
+                if (b == null || b.Closed) continue;
+                var mk = new Mark { B = b, C = c, Until = DateTime.UtcNow.AddSeconds(60) };
+                if (n++ < 10)
+                {
+                    try { mk.Gps = MyAPIGateway.Session.GPS.Create(label + ": " + b.CustomName, "Hopeless Inventory", b.WorldMatrix.Translation, true, true); MyAPIGateway.Session.GPS.AddLocalGps(mk.Gps); } catch { }
+                }
+                s_marks.Add(mk); Outlined++;
+            }
+        }
+        static void ClearMarks()
+        {
+            foreach (var m in s_marks) if (m.Gps != null) try { MyAPIGateway.Session.GPS.RemoveLocalGps(m.Gps); } catch { }
+            s_marks.Clear();
+        }
+        static readonly VRage.Utils.MyStringId s_line = VRage.Utils.MyStringId.GetOrCompute("Square");
+        public override void Draw()
+        {
+            if (s_marks.Count == 0) return;
+            try
+            {
+                var now = DateTime.UtcNow;
+                if (s_marks[0].Until < now) { ClearMarks(); return; }
+                foreach (var m in s_marks)
+                {
+                    if (m.B.Closed) continue;
+                    var wm = m.B.WorldMatrix; var bb = new VRageMath.BoundingBoxD(m.B.LocalAABB.Min, m.B.LocalAABB.Max).Inflate(0.06); var c = m.C;
+                    VRage.Game.MySimpleObjectDraw.DrawTransparentBox(ref wm, ref bb, ref c, VRage.Game.MySimpleObjectRasterizer.Wireframe, 1, 0.04f, null, s_line, false, -1, VRageRender.MyBillboard.BlendTypeEnum.PostPP);
+                }
+            }
+            catch (Exception e) { Credit.Log("outline draw error: " + e.Message); ClearMarks(); }
         }
 
         // ---------------- network ----------------
@@ -130,13 +174,33 @@ namespace HopelessInventory
             var parts = text.Trim().Split(new[] { ' ' }, 3, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 3 && parts[1].Equals("find", StringComparison.OrdinalIgnoreCase))
             {
-                int shown = 0;
+                int shown = 0; var blocks = new List<IMyTerminalBlock>();
                 foreach (var m in s_all)
                 {
                     if (m.Block == null || !m.Active && s_all.Count > 1) continue;
-                    var hits = m.Find(parts[2]);
+                    var hits = m.Find(parts[2]); blocks.AddRange(m.FindBlocks(parts[2]));
                     MyAPIGateway.Utilities.ShowMessage("Find", (m.Block.CubeGrid.DisplayName) + ": " + hits.Count + " place(s) with '" + parts[2] + "'");
                     foreach (var h in hits) { if (shown++ >= 15) break; MyAPIGateway.Utilities.ShowMessage("Find", h); }
+                }
+                Highlight(blocks, new VRageMath.Color(60, 230, 120), "Find: " + parts[2]);
+                if (blocks.Count > 0) MyAPIGateway.Utilities.ShowMessage("Find", blocks.Count + " box(es) outlined in green with GPS markers for 60 s");
+                return;
+            }
+            if (parts.Length >= 2 && parts[1].Equals("conveyors", StringComparison.OrdinalIgnoreCase))
+            {
+                var blocks = new List<IMyTerminalBlock>();
+                foreach (var m in s_all) if (m.Block != null && (m.Active || s_all.Count == 1)) blocks.AddRange(m.Disconnected);
+                Highlight(blocks, new VRageMath.Color(240, 60, 50), "Cut off");
+                MyAPIGateway.Utilities.ShowMessage("Conveyors", blocks.Count == 0 ? "every block with an inventory is on the main conveyor network" : blocks.Count + " block(s) not on the main network, outlined in red with GPS markers for 60 s");
+                return;
+            }
+            if (parts.Length >= 2 && parts[1].Equals("export", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var m in s_all)
+                {
+                    if (m.Block == null || !m.Active && s_all.Count > 1) continue;
+                    try { string f = m.Export(); MyAPIGateway.Utilities.ShowMessage("Export", m.Block.CubeGrid.DisplayName + ": " + f + " written in the world's Storage folder" + (IsServer ? "" : " (this machine's ledger)")); }
+                    catch (Exception e) { MyAPIGateway.Utilities.ShowMessage("Export", "failed: " + e.Message); }
                 }
                 return;
             }
@@ -152,6 +216,7 @@ namespace HopelessInventory
             }
             MyAPIGateway.Utilities.ShowMessage("Inventory", Credit.Banner() + ": " + s_all.Count + " manager(s) on this machine; moved " + InventoryManager.TotalMoves
                 + ", queued " + InventoryManager.TotalOrders + ", blocked " + InventoryManager.TotalBlocked + ", screen frames " + Screens.Frames + ", alerts " + InventoryManager.AlertsRaised
+                + "; locker gives " + InventoryManager.LockerGives + ", balance moves " + InventoryManager.Balances + ", power pauses " + InventoryManager.PowerPauses + ", outlined " + Outlined
                 + "; unloads " + InventoryManager.TotalUnloads + ", loads " + InventoryManager.TotalLoads + ", disassembled " + InventoryManager.TotalDisassembled);
             MyAPIGateway.Utilities.ShowMessage("Inventory", InvTouch.Stats() + "; network sent " + Sent + ", received " + Received + " (ledger pages " + InventoryManager.LedgerPackets + "), bad " + BadPackets);
             foreach (var m in s_all)

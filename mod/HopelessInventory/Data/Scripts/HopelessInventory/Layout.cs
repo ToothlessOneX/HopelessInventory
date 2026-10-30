@@ -25,7 +25,60 @@ namespace HopelessInventory
         public readonly List<string> Needs = new List<string>();   // "Motor: needs 140 Iron Ingot"
         public readonly List<string> Alerts = new List<string>();
         public string Note = "";
-        public readonly List<string> Extra = new List<string>();   // PRODUCTION page: build list, docked ships, disassembly; "!" first = warning
+        public readonly List<string> Extra = new List<string>();
+        public readonly List<string> Plan = new List<string>();    // PLAN page: "#" header, "!" warning; "#GAS" draws the gas rows
+        public readonly List<Row> Gas = new List<Row>();           // Name, Have litres, Target capacity, Text lasts
+        public readonly List<Graph> Graphs = new List<Graph>();
+        public int GraphPick;                                      // which graph a non-touch screen shows
+        /// The PLAN page text: blueprint bill, gas header, power, conveyors. PURE.
+        public void FillPlan(Bill bill, int blocks, int projectors, bool gas, double batteryPct, int batteries, int paused, bool guard, double low, double resume, int networks, int netBlocks, List<string> cut)
+        {
+            Plan.Clear();
+            if (bill != null)
+            {
+                Plan.Add("#BLUEPRINT  " + blocks + " blocks left on " + projectors + " projector" + (projectors == 1 ? "" : "s"));
+                Plan.Add(bill.PartsShort.Count == 0 ? "parts: all in stock" : "parts short: " + Top(bill.PartsShort, 4, true));
+                if (bill.IngotShort.Count > 0) Plan.Add("ingots short: " + Top(bill.IngotShort, 3, false));
+                if (bill.OreShort.Count > 0) Plan.Add("!MINE: " + Top(bill.OreShort, 3, false));
+                else if (bill.PartsShort.Count > 0) Plan.Add("ore: enough in stock");
+            }
+            else Plan.Add(projectors > 0 ? "#BLUEPRINT  all blocks built" : "#BLUEPRINT  no projector is projecting");
+            if (gas) Plan.Add("#GAS");
+            if (batteryPct >= 0)
+            {
+                Plan.Add("#POWER");
+                Plan.Add(paused > 0 ? "!batteries " + batteryPct.ToString("0") + "%: " + paused + " blocks off until " + resume + "%"
+                    : "batteries " + batteryPct.ToString("0") + "% (" + batteries + ")" + (guard ? ", production off below " + low + "%" : ", guard off"));
+            }
+            Plan.Add("#CONVEYORS");
+            string names = string.Join(", ", cut.GetRange(0, Math.Min(3, cut.Count))) + (cut.Count > 3 ? " (+" + (cut.Count - 3) + ")" : "");
+            Plan.Add(networks == 0 ? "checking..." : cut.Count == 0 ? "all " + netBlocks + " blocks on one network" : "!" + cut.Count + " cut off: " + names + "  (/hinv conveyors)");
+        }
+        static string Top(Dictionary<string, double> d, int n, bool parts)
+        {
+            var l = new List<KeyValuePair<string, double>>(d); l.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var o = new List<string>();
+            for (int i = 0; i < l.Count && i < n; i++) o.Add((parts ? Items.SubOf(l[i].Key) : Items.Display(l[i].Key)) + " " + (parts ? Layout.Count(l[i].Value) : Layout.Kg(l[i].Value)));
+            return string.Join(", ", o) + (l.Count > n ? " (+" + (l.Count - n) + ")" : "");
+        }
+
+        /// The GRAPH page: the preferred items (uranium, gas) first, then the busiest; up to 8 with 2+ points. PURE.
+        public void FillGraphs(HopelessInventory.Ledger L, List<string> first, Func<string, bool> whole)
+        {
+            Graphs.Clear();
+            var keys = new List<string>(first); foreach (var k in L.Busiest(8)) if (!keys.Contains(k)) keys.Add(k);
+            foreach (var k in keys)
+            {
+                if (Graphs.Count >= 8) break;
+                var h = L.History(k); if (h.Count < 2) continue;
+                bool gasK = Items.TypeOf(k) == "Gas";
+                var g = new Graph { Name = gasK ? Items.SubOf(k).ToUpperInvariant() : Items.Display(k), Unit = gasK ? "L" : whole(k) ? "" : "kg", Minutes = (h[h.Count - 1].Key - h[0].Key) / 60 };
+                foreach (var p in h) g.V.Add(p.Value);
+                Graphs.Add(g);
+            }
+        }
+
+        public class Graph { public string Name = "", Unit = "kg"; public readonly List<double> V = new List<double>(); public double Minutes; }   // PRODUCTION page: build list, docked ships, disassembly; "!" first = warning
         public class Row { public string Name = "", Text = "", Key; public double Have, Target, Queued; }
 
         /// Multiplayer: the server's ledger page (rows, events, fuel time) as text, for clients. PURE.
@@ -65,7 +118,7 @@ namespace HopelessInventory
         static Color Bg = new Color(6, 12, 24), Panel = new Color(14, 26, 46), Line = new Color(40, 110, 200), Txt = new Color(200, 225, 255),
             Dim = new Color(100, 130, 170), Ok = new Color(60, 200, 110), Warn = new Color(230, 180, 40), Bad = new Color(230, 70, 60);
 
-        public const int Pages = 4;
+        public const int Pages = 6;
 
         /// page 0 STOCK, 1 QUOTAS, 2 PRODUCTION. vp = the visible part of the surface texture.
         public static void Build(View v, RectangleF vp, int page, List<MySprite> o, TouchUi ui = null)
@@ -75,7 +128,7 @@ namespace HopelessInventory
             Rect(o, X + W / 2, Y + H / 2, W, H, Bg);
             Rect(o, X + W / 2, Y + 31 * s, W, 62 * s, Panel);
             Rect(o, X + W / 2, Y + 63 * s, W, 2 * s, Line);
-            string[] title = { "INVENTORY", "QUOTAS", "PRODUCTION", "LEDGER" };
+            string[] title = { "INVENTORY", "QUOTAS", "PRODUCTION", "LEDGER", "PLAN", "GRAPH" };
             Text(o, title[page % Pages], X + 14 * s, Y + 8 * s, 0.8f * s, Txt, TextAlignment.LEFT);
             Color sc = v.State == "ACTIVE" ? Ok : v.State == "STANDBY" ? Warn : Bad;
             Text(o, v.State, X + W - 14 * s, Y + 8 * s, 0.6f * s, sc, TextAlignment.RIGHT);
@@ -83,8 +136,8 @@ namespace HopelessInventory
             else
             {
                 // touch tabs on the right of the second header line
-                Text(o, Trim(v.Ship, 16), X + 14 * s, Y + 38 * s, 0.42f * s, Dim, TextAlignment.LEFT);
-                string[] tab = { "INV", "QUOTA", "PROD", "LEDGER", "AUTO" }; float[] tw = { 44, 62, 52, 66, 54 };
+                Text(o, Trim(v.Ship, 9), X + 14 * s, Y + 38 * s, 0.42f * s, Dim, TextAlignment.LEFT);
+                string[] tab = { "INV", "QUOTA", "PROD", "LEDGER", "PLAN", "GRAPH", "AUTO" }; float[] tw = { 40, 56, 48, 62, 46, 54, 48 };
                 float tx = X + W - 8 * s; for (int i = tab.Length - 1; i >= 0; i--) tx -= (tw[i] + 4) * s;
                 for (int i = 0; i < tab.Length; i++)
                 {
@@ -100,7 +153,9 @@ namespace HopelessInventory
                 case 0: Stock(v, o, X, y, W, s); break;
                 case 1: Quota(v, o, X, y, W, H - (y - Y) - 30 * s, s, ui); break;
                 case 2: Production(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
-                default: LedgerPage(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                case 3: LedgerPage(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                case 4: PlanPage(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                default: GraphPage(v, o, X, y, W, H - (y - Y) - 30 * s, s, ui); break;
             }
             // footer: what the manager did in its last cycle (probe)
             if (v.Alerts.Count > 0)
@@ -222,6 +277,71 @@ namespace HopelessInventory
             }
         }
 
+        static void PlanPage(View v, List<MySprite> o, float X, float y, float W, float room, float s)
+        {
+            float yEnd = y + room;
+            if (v.Plan.Count == 0) { Text(o, "Nothing to plan yet.", X + 14 * s, y, 0.45f * s, Dim, TextAlignment.LEFT); return; }
+            foreach (var l in v.Plan)
+            {
+                if (y + 20 * s > yEnd) break;
+                if (l == "#GAS")
+                {
+                    Text(o, "GAS", X + 14 * s, y, 0.42f * s, Dim, TextAlignment.LEFT); y += 22 * s;
+                    if (v.Gas.Count == 0) { Text(o, "no tanks", X + 24 * s, y, 0.4f * s, Dim, TextAlignment.LEFT); y += 22 * s; }
+                    foreach (var g in v.Gas)
+                    {
+                        if (y + 22 * s > yEnd) break;
+                        double f = g.Target > 0 ? g.Have / g.Target : 0; Color c = f > 0.5 ? Ok : f > 0.2 ? Warn : Bad;
+                        Text(o, g.Name, X + 24 * s, y, 0.4f * s, Txt, TextAlignment.LEFT);
+                        Bar(o, X + W * 0.30f, y + 6 * s, W * 0.30f, 12 * s, f, c);
+                        Text(o, Pct(f), X + W * 0.70f, y, 0.4f * s, c, TextAlignment.RIGHT);
+                        Text(o, "lasts " + g.Text, X + W - 14 * s, y, 0.38f * s, Dim, TextAlignment.RIGHT);
+                        y += 22 * s;
+                    }
+                    y += 4 * s; continue;
+                }
+                bool head = l.StartsWith("#"), warn = l.StartsWith("!");
+                string t = head || warn ? l.Substring(1) : l;
+                Text(o, Trim(t, head ? 56 : 62), X + (head ? 14 : 24) * s, y, (head ? 0.42f : 0.38f) * s, head ? Dim : warn ? Warn : Txt, TextAlignment.LEFT);
+                y += (head ? 22 : 20) * s;
+            }
+        }
+
+        static void GraphPage(View v, List<MySprite> o, float X, float y, float W, float room, float s, TouchUi ui)
+        {
+            if (v.Graphs.Count == 0) { Text(o, "measuring (a point a minute; needs 2)", X + 14 * s, y, 0.45f * s, Dim, TextAlignment.LEFT); return; }
+            int n = v.Graphs.Count, pick = ((ui != null ? ui.Graph : v.GraphPick) % n + n) % n; var g = v.Graphs[pick];
+            double now = g.V.Count > 0 ? g.V[g.V.Count - 1] : 0;
+            Text(o, Trim(g.Name, 22), X + 14 * s, y, 0.5f * s, Txt, TextAlignment.LEFT);
+            Text(o, Fmt(g, now) + "   " + (pick + 1) + "/" + n, X + W - (ui != null ? 100 : 14) * s, y + 2 * s, 0.42f * s, Dim, TextAlignment.RIGHT);
+            if (ui != null)
+            {
+                Button(o, ui, Btn.GraphPrev, null, X + W - 90 * s, y - 2 * s, 36 * s, 24 * s, "<", false, s);
+                Button(o, ui, Btn.GraphNext, null, X + W - 50 * s, y - 2 * s, 36 * s, 24 * s, ">", false, s);
+            }
+            y += 30 * s;
+            float gx = X + 64 * s, gw = W - 80 * s, gy = y, gh = room - 30 * s - 22 * s;
+            Rect(o, gx + gw / 2, gy + gh / 2, gw, gh, Panel);
+            double lo = double.MaxValue, hi = double.MinValue; foreach (var d in g.V) { lo = Math.Min(lo, d); hi = Math.Max(hi, d); }
+            if (hi - lo < 1e-9) { hi = lo + 1; lo = Math.Max(0, lo - 1); }
+            double pad = (hi - lo) * 0.08; hi += pad; lo = Math.Max(0, lo - pad);
+            for (int k = 0; k <= 4; k++) { float ly = gy + gh * k / 4f; Rect(o, gx + gw / 2, ly, gw, 1 * s, new Color(30, 50, 80)); }
+            Text(o, Fmt(g, hi), gx - 6 * s, gy - 8 * s, 0.34f * s, Dim, TextAlignment.RIGHT);
+            Text(o, Fmt(g, lo), gx - 6 * s, gy + gh - 10 * s, 0.34f * s, Dim, TextAlignment.RIGHT);
+            Text(o, "-" + g.Minutes.ToString("0") + " min", gx, gy + gh + 4 * s, 0.34f * s, Dim, TextAlignment.LEFT);
+            Text(o, "now", gx + gw, gy + gh + 4 * s, 0.34f * s, Dim, TextAlignment.RIGHT);
+            int m = g.V.Count; Color lc = g.V[m - 1] >= g.V[0] ? Ok : Warn;
+            for (int k = 1; k < m; k++)
+            {
+                float x0 = gx + gw * (k - 1) / (m - 1f), x1 = gx + gw * k / (m - 1f);
+                float y0 = gy + gh * (float)(1 - (g.V[k - 1] - lo) / (hi - lo)), y1 = gy + gh * (float)(1 - (g.V[k] - lo) / (hi - lo));
+                float dx = x1 - x0, dy = y1 - y0, len = (float)Math.Sqrt(dx * dx + dy * dy);
+                o.Add(new MySprite(SpriteType.TEXTURE, "SquareSimple", new Vector2((x0 + x1) / 2, (y0 + y1) / 2), new Vector2(len + 1.5f * s, 3 * s), lc, null, TextAlignment.CENTER, (float)Math.Atan2(dy, dx)));
+            }
+        }
+
+        static string Fmt(View.Graph g, double v) { return g.Unit == "kg" ? Kg(v) : g.Unit == "L" ? Count(v) + " L" : Count(v); }
+
         /// "[Inventory:2]" -> 2. PURE.
         public static int SurfaceIndex(string name)
         {
@@ -237,6 +357,8 @@ namespace HopelessInventory
             if (n.Contains("PRODUCTION")) return 2;
             if (n.Contains("STOCK")) return 0;
             if (n.Contains("LEDGER")) return 3;
+            if (n.Contains("PLAN")) return 4;
+            if (n.Contains("GRAPH")) return 5;
             return rotating % Layout.Pages;
         }
 

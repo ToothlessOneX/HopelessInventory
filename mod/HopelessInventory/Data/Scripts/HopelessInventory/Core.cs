@@ -14,7 +14,7 @@ namespace HopelessInventory
     public static class Items
     {
         public static readonly string[] CatTag = { "[Ore]", "[Ice]", "[Ingot]", "[Component]", "[Tool]", "[Ammo]", "[Bottle]", "[Misc]", "[Gravel]" };
-        public const string EjectTag = "[Eject]", AlertTag = "[Alert]", DisassembleTag = "[Disassemble]", NoUnloadTag = "[NoUnload]";
+        public const string EjectTag = "[Eject]", AlertTag = "[Alert]", DisassembleTag = "[Disassemble]", NoUnloadTag = "[NoUnload]", LockerTag = "[Locker]";
         public const string LockTag = "[Lock]", NoAutoTag = "[NoAuto]", ScreenTag = "[Inventory]";
 
         public static string Key(string typeId, string subtype)
@@ -95,7 +95,9 @@ namespace HopelessInventory
     public class Config
     {
         public bool Sort = true, Quotas = true, Refineries = true, Reactors = true, Screens = true, DockedShips = false,
-            Ice = true, Ammo = true, Bottles = true, Gravel = true, Alerts = true, Unload = true, Restock = true, BuildList = true, Disassemble = true, Touch = true;
+            Ice = true, Ammo = true, Bottles = true, Gravel = true, Alerts = true, Unload = true, Restock = true, BuildList = true, Disassemble = true, Touch = true,
+            Locker = true, WelderFeed = true, PowerGuard = true, Balance = true, Gas = true;
+        public double PowerLow = 15, PowerResume = 30, GasAlert = 20, LockerReach = 4;
         public double TouchReach = 10;
         public double FuelLarge = 50, FuelSmall = 10, RefineryFill = 50, QueueBatch = 100, IceFill = 50, AmmoFill = 50, GravelEjectAt = 90, CargoAlert = 90, FuelAlertHours = 1;
         public readonly List<KeyValuePair<string, double>> Quota = new List<KeyValuePair<string, double>>();
@@ -155,6 +157,15 @@ namespace HopelessInventory
                         case "buildlist": if (Bool(v, out b)) c.BuildList = b; else c.Problems.Add("BuildList: " + v); break;
                         case "disassemble": if (Bool(v, out b)) c.Disassemble = b; else c.Problems.Add("Disassemble: " + v); break;
                         case "touch": if (Bool(v, out b)) c.Touch = b; else c.Problems.Add("Touch: " + v); break;
+                        case "locker": if (Bool(v, out b)) c.Locker = b; else c.Problems.Add("Locker: " + v); break;
+                        case "welderfeed": if (Bool(v, out b)) c.WelderFeed = b; else c.Problems.Add("WelderFeed: " + v); break;
+                        case "powerguard": if (Bool(v, out b)) c.PowerGuard = b; else c.Problems.Add("PowerGuard: " + v); break;
+                        case "balance": if (Bool(v, out b)) c.Balance = b; else c.Problems.Add("Balance: " + v); break;
+                        case "gas": if (Bool(v, out b)) c.Gas = b; else c.Problems.Add("Gas: " + v); break;
+                        case "powerlow": if (Num(v, 0, 100, out d)) c.PowerLow = d; else c.Problems.Add("PowerLow: " + v); break;
+                        case "powerresume": if (Num(v, 0, 100, out d)) c.PowerResume = d; else c.Problems.Add("PowerResume: " + v); break;
+                        case "gasalert": if (Num(v, 0, 100, out d)) c.GasAlert = d; else c.Problems.Add("GasAlert: " + v); break;
+                        case "lockerreach": if (Num(v, 1, 20, out d)) c.LockerReach = d; else c.Problems.Add("LockerReach: " + v); break;
                         case "touchreach": if (Num(v, 1, 30, out d)) c.TouchReach = d; else c.Problems.Add("TouchReach: " + v); break;
                         case "icefill": if (Num(v, 1, 100, out d)) c.IceFill = d; else c.Problems.Add("IceFill: " + v); break;
                         case "ammofill": if (Num(v, 1, 100, out d)) c.AmmoFill = d; else c.Problems.Add("AmmoFill: " + v); break;
@@ -217,6 +228,16 @@ namespace HopelessInventory
             sb.Append("Screens=").Append(Screens).Append('\n');
             sb.Append("# Touch: click the manager's own screen: page tabs, and - / + on the QUOTAS page (needs terminal access). Reach in metres.\n");
             sb.Append("Touch=").Append(Touch).Append('\n').Append("TouchReach=").Append(TouchReach.ToString(Inv)).Append('\n');
+            sb.Append("# Locker: a cargo box named [Locker] is kept stocked; a player within LockerReach m gets the [Locker] list\n# (in that box's Custom Data; [Locker:PlayerName] for one player) put into their own inventory.\n");
+            sb.Append("Locker=").Append(Locker).Append('\n').Append("LockerReach=").Append(LockerReach.ToString(Inv)).Append('\n');
+            sb.Append("# WelderFeed: a docked ship with a working projector gets the parts its blueprint still needs.\n");
+            sb.Append("WelderFeed=").Append(WelderFeed).Append('\n');
+            sb.Append("# PowerGuard: battery charge below PowerLow % switches OFF refineries and assemblers (not [NoAuto] ones)\n# until it is back to PowerResume %. Only the blocks it switched off are switched on again.\n");
+            sb.Append("PowerGuard=").Append(PowerGuard).Append('\n').Append("PowerLow=").Append(PowerLow.ToString(Inv)).Append('\n').Append("PowerResume=").Append(PowerResume.ToString(Inv)).Append('\n');
+            sb.Append("# Balance: boxes with the same tag are kept equally full.\n");
+            sb.Append("Balance=").Append(Balance).Append('\n');
+            sb.Append("# Gas: hydrogen and oxygen tank levels on the PLAN page; alert below GasAlert %.\n");
+            sb.Append("Gas=").Append(Gas).Append('\n').Append("GasAlert=").Append(GasAlert.ToString(Inv)).Append('\n');
             sb.Append("# Ice into O2/H2 generators, ammo into guns and turrets (percent of their space), empty bottles to refill.\n");
             sb.Append("Ice=").Append(Ice).Append('\n').Append("IceFill=").Append(IceFill.ToString(Inv)).Append('\n');
             sb.Append("Ammo=").Append(Ammo).Append('\n').Append("AmmoFill=").Append(AmmoFill.ToString(Inv)).Append('\n');
@@ -288,17 +309,54 @@ namespace HopelessInventory
         }
     }
 
+    /// What a build list still costs: parts short, the ingots for them, the ingots short and the ore to mine. PURE.
+    public class Bill
+    {
+        public readonly Dictionary<string, double> PartsShort = new Dictionary<string, double>(), IngotNeed = new Dictionary<string, double>(),
+            IngotShort = new Dictionary<string, double>(), OreShort = new Dictionary<string, double>();
+        public readonly List<string> NoRecipe = new List<string>();
+
+        /// parts: what the projectors still need. perUnit: ingots one part uses. oreFor(ingot, out ore, out orePerIngot).
+        public static Bill Of(Dictionary<string, double> parts, Dictionary<string, double> stock, Func<string, List<KeyValuePair<string, double>>> perUnit, OreFor oreFor)
+        {
+            var b = new Bill();
+            foreach (var p in parts)
+            {
+                double h; stock.TryGetValue(p.Key, out h);
+                double sh = Math.Ceiling(p.Value - h); if (sh <= 0) continue;
+                b.PartsShort[p.Key] = sh;
+                var per = perUnit(p.Key); if (per == null) { b.NoRecipe.Add(p.Key); continue; }
+                foreach (var q in per) { double a; b.IngotNeed.TryGetValue(q.Key, out a); b.IngotNeed[q.Key] = a + q.Value * sh; }
+            }
+            var oreNeed = new Dictionary<string, double>();
+            foreach (var n in b.IngotNeed)
+            {
+                double h; stock.TryGetValue(n.Key, out h);
+                double sh = n.Value - h; if (sh <= 1e-6) continue;
+                b.IngotShort[n.Key] = sh;
+                string ore; double ratio; if (!oreFor(n.Key, out ore, out ratio)) continue;
+                double a; oreNeed.TryGetValue(ore, out a); oreNeed[ore] = a + sh * ratio;
+            }
+            foreach (var o in oreNeed) { double oh; stock.TryGetValue(o.Key, out oh); if (o.Value - oh > 1e-6) b.OreShort[o.Key] = o.Value - oh; }
+            return b;
+        }
+    }
+    public delegate bool OreFor(string ingot, out string ore, out double orePerIngot);
+
     /// A docked ship's [Load] list (in any block's Custom Data): "SteelPlate=200", "Ingot/Uranium=50". PURE.
     public static class LoadList
     {
-        public static List<KeyValuePair<string, double>> Parse(string text, List<string> problems)
+        public static List<KeyValuePair<string, double>> Parse(string text, List<string> problems) { return Section(text, "[Load]", problems); }
+
+        /// The item list in one section ("[Load]", "[Locker]", "[Locker:David]"). PURE.
+        public static List<KeyValuePair<string, double>> Section(string text, string header, List<string> problems)
         {
             var l = new List<KeyValuePair<string, double>>(); if (string.IsNullOrEmpty(text)) return l;
             bool on = false;
             foreach (var raw in text.Split('\n'))
             {
                 string t = raw.Trim(); if (t.Length == 0 || t.StartsWith("#")) continue;
-                if (t.StartsWith("[") && t.EndsWith("]")) { on = t.Equals("[Load]", StringComparison.OrdinalIgnoreCase); continue; }
+                if (t.StartsWith("[") && t.EndsWith("]")) { on = t.Equals(header, StringComparison.OrdinalIgnoreCase); continue; }
                 if (!on) continue;
                 int e = t.IndexOf('='); double d;
                 if (e < 0 || !double.TryParse(t.Substring(e + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out d) || d < 0) { if (problems != null) problems.Add("load line: " + t); continue; }
@@ -307,6 +365,33 @@ namespace HopelessInventory
             return l;
         }
         public static bool Has(string text) { return text != null && text.IndexOf("[Load]", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        /// A player's locker list: [Locker] for everyone, then [Locker:Name] lines for that player replace or add. PURE.
+        public static List<KeyValuePair<string, double>> Locker(string text, string player, List<string> problems)
+        {
+            var all = Section(text, "[Locker]", problems);
+            if (!string.IsNullOrEmpty(player))
+                foreach (var p in Section(text, "[Locker:" + player + "]", problems))
+                {
+                    int i = all.FindIndex(x => x.Key == p.Key);
+                    if (i >= 0) all[i] = p; else all.Add(p);
+                }
+            return all;
+        }
+
+        /// What a locker box itself keeps: for each item the most any player's list asks. PURE.
+        public static List<KeyValuePair<string, double>> LockerStock(string text, List<string> players)
+        {
+            var o = new List<KeyValuePair<string, double>>();
+            var lists = new List<List<KeyValuePair<string, double>>> { Locker(text, null, null) };
+            foreach (var p in players) lists.Add(Locker(text, p, null));
+            foreach (var l in lists) foreach (var q in l)
+                {
+                    int i = o.FindIndex(x => x.Key == q.Key);
+                    if (i < 0) o.Add(q); else if (q.Value > o[i].Value) o[i] = q;
+                }
+            return o;
+        }
     }
 
     // ------------------------------------------------------------------ planners (PURE)
@@ -316,7 +401,7 @@ namespace HopelessInventory
 
     public class Box   // one inventory as the planner sees it
     {
-        public int Id; public string Name = ""; public double Free;            // free volume, m3
+        public int Id; public string Name = ""; public double Free, Cap;       // free and total volume, m3
         public readonly List<Cat> Tags = new List<Cat>();
         public bool Locked, Source = true;                                     // Source: items may be taken out
         public readonly Dictionary<string, double> Items = new Dictionary<string, double>();
@@ -502,6 +587,54 @@ namespace HopelessInventory
                 double x = Math.Floor(h - d - m.Value); if (x >= 1) o[m.Key] = x;
             }
             return o;
+        }
+
+        /// Boxes with the same tags are kept equally full (by volume). Fill fraction above the group's average + slack
+        /// gives to boxes below average - slack. Locked boxes and untagged boxes are left out. PURE.
+        public static List<Move> Balance(List<Box> boxes, Func<string, double> vol, Func<string, bool> whole, int budget, double slack)
+        {
+            var moves = new List<Move>(); var groups = new Dictionary<string, List<Box>>();
+            foreach (var b in boxes)
+            {
+                if (b.Locked || b.Tags.Count == 0 || b.Cap <= 0) continue;
+                var t = new List<Cat>(b.Tags); t.Sort(); string k = string.Join(",", t);
+                List<Box> g; if (!groups.TryGetValue(k, out g)) groups[k] = g = new List<Box>(); g.Add(b);
+            }
+            foreach (var g in groups.Values)
+            {
+                if (g.Count < 2) continue;
+                double used = 0, cap = 0; foreach (var b in g) { used += b.Cap - b.Free; cap += b.Cap; }
+                double avg = used / cap;
+                var rec = g.FindAll(b => (b.Cap - b.Free) / b.Cap < avg - slack);
+                foreach (var d in g)
+                {
+                    double fill = (d.Cap - d.Free) / d.Cap; if (fill <= avg + slack) continue;
+                    double excess = (d.Cap - d.Free) - avg * d.Cap;
+                    var keys = new List<string>(d.Items.Keys); keys.Sort((x, y) => (d.Items[y] * vol(y)).CompareTo(d.Items[x] * vol(x)));
+                    foreach (var key in keys)
+                    {
+                        double v = Math.Max(vol(key), 1e-9), have = d.Items[key];
+                        foreach (var r in rec)
+                        {
+                            if (excess <= v * 0.5 || have <= 1e-9 || moves.Count >= budget) break;
+                            double room = avg * r.Cap - (r.Cap - r.Free); if (room <= v * 0.5) continue;
+                            double amt = Math.Min(have, Math.Min(excess, room) / v); if (whole(key)) amt = Math.Floor(amt);
+                            if (amt <= 0) continue;
+                            moves.Add(new Move { From = d.Id, To = r.Id, Key = key, Amount = amt });
+                            r.Free -= amt * v; d.Free += amt * v; excess -= amt * v; have -= amt; d.Items[key] = have;
+                        }
+                        if (excess <= v * 0.5 || moves.Count >= budget) break;
+                    }
+                }
+            }
+            return moves;
+        }
+
+        /// Power guard with a gap between off and on: true = production should be paused. PURE.
+        public static bool PowerPause(bool pausedNow, double chargePct, double low, double resume)
+        {
+            if (pausedNow) return chargePct < Math.Max(resume, low);
+            return chargePct < low;
         }
 
         /// [Max] never goes below the stock-level target (quota or build need), so nothing is made and taken apart in a loop. PURE.

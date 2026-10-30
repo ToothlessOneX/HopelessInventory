@@ -1,4 +1,4 @@
-Hopeless Inventory v0.5.0 by David Mulkey (Hopeless Engineering)
+Hopeless Inventory v0.6.0 by David Mulkey (Hopeless Engineering)
 Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 
 Block: "Inventory Manager" (large and small grid). Build one on the ship or base. Everything is ON by default.
@@ -66,6 +66,34 @@ v0.5.0
 - MULTIPLAYER LEDGER: the server sends each manager's ledger page to every client (about every 8 s), so
   clients see the server's IN/OUT rates and event list, not only what they saw since joining.
 
+v0.6.0
+- LOCKER: name a cargo box [Locker] and put a list in its Custom Data:
+      [Locker]
+      SteelPlate=20
+      OxygenContainerObject/OxygenBottle=1
+      [Locker:David]
+      Ingot/Uranium=5
+  The box is kept stocked from cargo (the most any list asks). A player within LockerReach m (default 4)
+  who has access gets their list topped up in their own inventory. [Locker:Name] lines are for that player.
+- FIND OUTLINE: "/hinv find <text>" also outlines each box in green and adds a GPS marker (60 s, your view only).
+- CONVEYORS: every ~50 s the mod asks the game which blocks with an inventory can reach each other. Blocks off
+  the main network: PLAN page, red alert line, and "/hinv conveyors" outlines them in red with GPS markers.
+- PLAN page (new): what the projectors still need in parts, the ingots for them, and the ore to mine
+  ("MINE: Iron Ore 25 t"). The ore uses your best refinery's yield (measured: blueprint x MaterialEfficiency x
+  Effectiveness upgrades).
+- GAS: hydrogen and oxygen tank levels and how long they last (PLAN page); alert below GasAlert % (20).
+- WELDER FEED: a docked ship with a working projector gets the parts its blueprint still needs (with RESTOCK).
+- POWER GUARD: battery charge below PowerLow % (15) switches OFF the refineries and assemblers (not [NoAuto],
+  not [Disassemble]). They come on again at PowerResume % (30). NOTE: while it is off, nothing is refined
+  or made, and quotas wait. Only the blocks the mod switched off are switched on again; the list survives a
+  save. PowerGuard=false turns it off.
+- GRAPH page (new): stock of uranium, gas and the busiest items, a point a minute over the last hour; < > to
+  change the item by touch.
+- EXPORT: "/hinv export" writes ledger_<block id>.csv (events, then IN / OUT per hour and how long stock lasts)
+  in the world's Storage folder. On a multiplayer client it holds that machine's own ledger.
+- BALANCE: boxes with the same tag are kept equally full (within 5 %).
+- Pages are now INVENTORY / QUOTAS / PRODUCTION / LEDGER / PLAN / GRAPH. Put PLAN or GRAPH in a screen's name to keep one.
+
 Settings: the manager's Custom Data. It writes every setting the first time. DockedShips=false: ships docked
 by connector are not sorted (they may belong to someone else); set it true to include them.
 
@@ -73,4 +101,6 @@ Probes: the block's detail panel (terminal), the screen footer, chat "/hinv" (co
 load, disassembly, touch and network), log lines "[HopelessInventory]".
 
 Settings added since v0.2 (all ON by default): Ice, Ammo, Bottles, Gravel, Alerts, Unload, Restock, BuildList,
-Disassemble, Touch; numbers IceFill 50, AmmoFill 50, GravelEject 90, CargoAlert 90, FuelAlertHours 1, TouchReach 10.
+Disassemble, Touch, Locker, WelderFeed, PowerGuard, Balance, Gas; numbers IceFill 50, AmmoFill 50, GravelEject 90,
+CargoAlert 90, FuelAlertHours 1, TouchReach 10, LockerReach 4, PowerLow 15, PowerResume 30, GasAlert 20.
+Chat: /hinv, /hinv ledger, /hinv find <text>, /hinv conveyors, /hinv export.
