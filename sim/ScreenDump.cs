@@ -1,0 +1,28 @@
+// Hopeless Inventory -- writes the screen sprites from the real Layout code; raster3.py turns them into PNGs.
+using System; using System.IO; using System.Collections.Generic; using System.Globalization; using VRageMath; using VRage.Game.GUI.TextPanel; using HopelessInventory;
+class S {
+  static CultureInfo inv = CultureInfo.InvariantCulture;
+  static void Dump(string name, View v, RectangleF vp, int page) {
+    var list = new List<MySprite>(); Layout.Build(v, vp, page, list);
+    using (var f = new StreamWriter(name + ".sprites")) foreach (var s in list) {
+      var col = s.Color ?? Color.White;
+      f.WriteLine(string.Join("\t", s.Type.ToString(), (s.Data ?? "").Replace("\t", " "), (s.Position.Value.X - vp.X).ToString(inv), (s.Position.Value.Y - vp.Y).ToString(inv),
+        (s.Size.HasValue ? s.Size.Value.X : 0).ToString(inv), (s.Size.HasValue ? s.Size.Value.Y : 0).ToString(inv), col.R + "," + col.G + "," + col.B + "," + col.A, s.Alignment.ToString(), s.RotationOrScale.ToString(inv)));
+    }
+    Console.WriteLine(name + ": " + list.Count + " sprites");
+  }
+  static void Main() {
+    var v = new View { Ship = "Hopeless Base", State = "ACTIVE", CargoUsed = 61.4, CargoMax = 84.4, Assemblers = 4, AssemblersBusy = 3, Moves = 12, Orders = 3, Cycle = 128 };
+    double[] amt = { 48200, 3100, 22150, 6840, 9, 340, 6, 2 }; bool[] has = { true, false, true, true, true, true, false, false };
+    for (int i = 0; i < 8; i++) { v.CatAmount[i] = amt[i]; v.CatHasBox[i] = has[i]; }
+    string[] q = { "SteelPlate", "InteriorPlate", "Construction", "Computer", "MetalGrid", "Motor", "LargeTube", "SmallTube", "Display", "BulletproofGlass", "PowerCell", "Girder" };
+    double[] have = { 1240, 120, 512, 88, 200, 40, 100, 310, 12, 100, 50, 0 }, tgt = { 1000, 300, 500, 200, 200, 200, 100, 300, 50, 100, 50, 100 }, qd = { 0, 180, 0, 100, 0, 100, 0, 0, 38, 0, 0, 0 };
+    for (int i = 0; i < q.Length; i++) v.Quotas.Add(new View.Row { Name = q[i], Have = have[i], Target = tgt[i], Queued = qd[i] });
+    v.Refineries.Add(new View.Row { Name = "Refinery 1", Text = "Platinum", Have = 48 }); v.Refineries.Add(new View.Row { Name = "Refinery 2", Text = "Iron", Have = 50 }); v.Refineries.Add(new View.Row { Name = "Basic Refinery", Text = "", Have = 0 });
+    v.Reactors.Add(new View.Row { Name = "Large Reactor", Have = 50, Target = 50 }); v.Reactors.Add(new View.Row { Name = "Small Reactor", Have = 4.2, Target = 10 });
+    var lcd = new RectangleF(0, 0, 512, 512);               // LCD panel, 1:1
+    var pb = new RectangleF(0, 96, 512, 320);              // the manager's own screen: 16:10 in a 512 texture
+    for (int p = 0; p < Layout.Pages; p++) { Dump("lcd_p" + p, v, lcd, p); Dump("pb_p" + p, v, pb, p); }
+    var sb = new View { Ship = "Hopeless Base", State = "STANDBY", Note = "another manager runs this ship" }; Dump("pb_standby", sb, pb, 0);
+  }
+}

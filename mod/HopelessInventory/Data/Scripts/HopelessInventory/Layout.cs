@@ -1,0 +1,162 @@
+// Hopeless Inventory -- Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
+//
+// Screen layout. PURE: View in, sprites out. The game draws these sprites; sim/ScreenDump.cs writes the same
+// sprites to files so the previews are rendered from this exact code.
+using System;
+using System.Collections.Generic;
+using VRage.Game.GUI.TextPanel;
+using VRageMath;
+
+namespace HopelessInventory
+{
+    public class View
+    {
+        public string Ship = "", State = "ACTIVE";                 // ACTIVE / STANDBY / OFF
+        public double CargoUsed, CargoMax;                         // m3, all cargo containers
+        public readonly double[] CatAmount = new double[8];        // per Cat: kg for ore/ice/ingot, count for the rest
+        public readonly bool[] CatHasBox = new bool[8];            // a container is tagged for the category
+        public readonly List<Row> Quotas = new List<Row>();        // Have, Target, Queued
+        public readonly List<Row> Refineries = new List<Row>();    // Name, Text (ore), Have = fill %
+        public readonly List<Row> Reactors = new List<Row>();      // Name, Have kg, Target kg
+        public int Assemblers, AssemblersBusy, Moves, Orders, Blocked, Cycle;
+        public string Note = "";
+        public class Row { public string Name = "", Text = ""; public double Have, Target, Queued; }
+    }
+
+    public static class Layout
+    {
+        public static readonly string[] CatName = { "ORE", "ICE", "INGOTS", "COMPONENTS", "TOOLS", "AMMO", "BOTTLES", "OTHER" };
+        static Color Bg = new Color(6, 12, 24), Panel = new Color(14, 26, 46), Line = new Color(40, 110, 200), Txt = new Color(200, 225, 255),
+            Dim = new Color(100, 130, 170), Ok = new Color(60, 200, 110), Warn = new Color(230, 180, 40), Bad = new Color(230, 70, 60);
+
+        public const int Pages = 3;
+
+        /// page 0 STOCK, 1 QUOTAS, 2 PRODUCTION. vp = the visible part of the surface texture.
+        public static void Build(View v, RectangleF vp, int page, List<MySprite> o)
+        {
+            float W = vp.Width, H = vp.Height, X = vp.X, Y = vp.Y, s = Math.Min(W / 512f, H / 400f);     // a 512x400 design area
+            Rect(o, X + W / 2, Y + H / 2, W, H, Bg);
+            Rect(o, X + W / 2, Y + 31 * s, W, 62 * s, Panel);
+            Rect(o, X + W / 2, Y + 63 * s, W, 2 * s, Line);
+            string[] title = { "INVENTORY", "QUOTAS", "PRODUCTION" };
+            Text(o, title[page % Pages], X + 14 * s, Y + 8 * s, 0.8f * s, Txt, TextAlignment.LEFT);
+            Color sc = v.State == "ACTIVE" ? Ok : v.State == "STANDBY" ? Warn : Bad;
+            Text(o, v.State, X + W - 14 * s, Y + 8 * s, 0.6f * s, sc, TextAlignment.RIGHT);
+            Text(o, Trim(v.Ship, 34) + "   page " + (page % Pages + 1) + "/" + Pages, X + 14 * s, Y + 38 * s, 0.42f * s, Dim, TextAlignment.LEFT);
+            float y = Y + 76 * s;
+            switch (page % Pages)
+            {
+                case 0: Stock(v, o, X, y, W, s); break;
+                case 1: Quota(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                default: Production(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+            }
+            // footer: what the manager did in its last cycle (probe)
+            Rect(o, X + W / 2, Y + H - 14 * s, W, 28 * s, Panel);
+            string f = v.State == "ACTIVE" ? "cycle " + v.Cycle + ": moved " + v.Moves + ", queued " + v.Orders + (v.Blocked > 0 ? ", " + v.Blocked + " blocked by conveyors" : "") : v.Note;
+            Text(o, Trim(f, 60), X + 14 * s, Y + H - 24 * s, 0.4f * s, v.Blocked > 0 ? Warn : Dim, TextAlignment.LEFT);
+        }
+
+        static void Stock(View v, List<MySprite> o, float X, float y, float W, float s)
+        {
+            double pct = v.CargoMax > 0 ? v.CargoUsed / v.CargoMax : 0;
+            Text(o, "CARGO " + Pct(pct) + "  (" + Vol(v.CargoUsed) + " / " + Vol(v.CargoMax) + ")", X + 14 * s, y, 0.5f * s, Txt, TextAlignment.LEFT);
+            y += 26 * s; Bar(o, X + 14 * s, y, W - 28 * s, 14 * s, pct, pct > 0.9 ? Bad : pct > 0.75 ? Warn : Ok);
+            y += 28 * s;
+            for (int i = 0; i < 8; i++)
+            {
+                bool kg = i <= 2;
+                Text(o, CatName[i], X + 14 * s, y, 0.5f * s, Txt, TextAlignment.LEFT);
+                Text(o, kg ? Kg(v.CatAmount[i]) : Count(v.CatAmount[i]), X + W * 0.62f, y, 0.5f * s, Txt, TextAlignment.RIGHT);
+                Text(o, v.CatHasBox[i] ? Items.CatTag[i] : "no " + Items.CatTag[i] + " box", X + W - 14 * s, y + 3 * s, 0.4f * s, v.CatHasBox[i] ? Dim : Warn, TextAlignment.RIGHT);
+                y += 30 * s;
+            }
+        }
+
+        static void Quota(View v, List<MySprite> o, float X, float y, float W, float room, float s)
+        {
+            if (v.Quotas.Count == 0) { Text(o, "No quotas. Add them in [Quotas] in the manager's Custom Data.", X + 14 * s, y, 0.45f * s, Dim, TextAlignment.LEFT); return; }
+            Text(o, "ITEM", X + 14 * s, y, 0.42f * s, Dim, TextAlignment.LEFT);
+            Text(o, "HAVE / KEEP   QUEUED", X + W - 14 * s, y, 0.42f * s, Dim, TextAlignment.RIGHT);
+            y += 24 * s;
+            int rows = Math.Max(1, (int)((room - 24 * s) / (30 * s)));
+            var list = new List<View.Row>(v.Quotas);
+            list.Sort((a, b) => Ratio(a).CompareTo(Ratio(b)));                    // shortest first
+            for (int i = 0; i < list.Count && i < rows; i++)
+            {
+                var r = list[i]; double q = Ratio(r);
+                Color c = q >= 1 ? Ok : r.Queued > 0 ? Warn : Bad;
+                Text(o, Trim(r.Name, 18), X + 14 * s, y, 0.45f * s, Txt, TextAlignment.LEFT);
+                Bar(o, X + W * 0.40f, y + 6 * s, W * 0.22f, 12 * s, q, c);
+                Text(o, Count(r.Have) + " / " + Count(r.Target), X + W * 0.86f, y, 0.42f * s, c, TextAlignment.RIGHT);
+                Text(o, r.Queued > 0 ? Count(r.Queued) : "-", X + W - 14 * s, y, 0.42f * s, Dim, TextAlignment.RIGHT);
+                y += 30 * s;
+            }
+            if (list.Count > rows) Text(o, "+ " + (list.Count - rows) + " more (all others full first)", X + 14 * s, y, 0.38f * s, Dim, TextAlignment.LEFT);
+        }
+
+        static void Production(View v, List<MySprite> o, float X, float y, float W, float room, float s)
+        {
+            Text(o, "ASSEMBLERS  " + v.AssemblersBusy + " of " + v.Assemblers + " working", X + 14 * s, y, 0.5f * s, Txt, TextAlignment.LEFT);
+            y += 32 * s;
+            Text(o, "REFINERIES", X + 14 * s, y, 0.45f * s, Dim, TextAlignment.LEFT); y += 24 * s;
+            int half = Math.Max(1, (int)((room - 110 * s) / 2 / (26 * s)));
+            if (v.Refineries.Count == 0) { Text(o, "none", X + 24 * s, y, 0.42f * s, Dim, TextAlignment.LEFT); y += 26 * s; }
+            for (int i = 0; i < v.Refineries.Count && i < half; i++)
+            {
+                var r = v.Refineries[i];
+                Text(o, Trim(r.Name, 16), X + 24 * s, y, 0.42f * s, Txt, TextAlignment.LEFT);
+                Text(o, r.Text.Length > 0 ? r.Text : "empty", X + W * 0.58f, y, 0.42f * s, r.Text.Length > 0 ? Txt : Warn, TextAlignment.RIGHT);
+                Bar(o, X + W * 0.62f, y + 6 * s, W * 0.34f, 12 * s, r.Have / 100.0, r.Have > 5 ? Ok : Warn);
+                y += 26 * s;
+            }
+            y += 8 * s;
+            Text(o, "REACTORS (uranium)", X + 14 * s, y, 0.45f * s, Dim, TextAlignment.LEFT); y += 24 * s;
+            if (v.Reactors.Count == 0) Text(o, "none", X + 24 * s, y, 0.42f * s, Dim, TextAlignment.LEFT);
+            for (int i = 0; i < v.Reactors.Count && i < half; i++)
+            {
+                var r = v.Reactors[i]; double q = r.Target > 0 ? r.Have / r.Target : 1;
+                Color c = q >= 0.99 ? Ok : q > 0.25 ? Warn : Bad;
+                Text(o, Trim(r.Name, 16), X + 24 * s, y, 0.42f * s, Txt, TextAlignment.LEFT);
+                Text(o, Kg(r.Have) + " / " + Kg(r.Target), X + W * 0.58f, y, 0.42f * s, c, TextAlignment.RIGHT);
+                Bar(o, X + W * 0.62f, y + 6 * s, W * 0.34f, 12 * s, q, c);
+                y += 26 * s;
+            }
+        }
+
+        /// "[Inventory:2]" -> 2. PURE.
+        public static int SurfaceIndex(string name)
+        {
+            int i = name.IndexOf("[Inventory:", StringComparison.OrdinalIgnoreCase); if (i < 0) return 0;
+            int e = name.IndexOf(']', i); if (e < 0) return 0;
+            int n; return int.TryParse(name.Substring(i + 11, e - i - 11), out n) && n >= 0 ? n : 0;
+        }
+        /// A screen named with QUOTAS / PRODUCTION / STOCK keeps that page; others rotate (each one a page ahead). PURE.
+        public static int PageFor(string name, int rotating)
+        {
+            string n = name.ToUpperInvariant();
+            if (n.Contains("QUOTA")) return 1;
+            if (n.Contains("PRODUCTION")) return 2;
+            if (n.Contains("STOCK")) return 0;
+            return rotating % Layout.Pages;
+        }
+
+        static double Ratio(View.Row r) { return r.Target > 0 ? r.Have / r.Target : 1; }
+
+        // ---- primitives
+        static void Rect(List<MySprite> o, float cx, float cy, float w, float h, Color c)
+        { o.Add(new MySprite(SpriteType.TEXTURE, "SquareSimple", new Vector2(cx, cy), new Vector2(w, h), c, null, TextAlignment.CENTER, 0)); }
+        static void Text(List<MySprite> o, string t, float x, float y, float scale, Color c, TextAlignment a)
+        { o.Add(new MySprite(SpriteType.TEXT, t, new Vector2(x, y), null, c, "White", a, scale)); }
+        static void Bar(List<MySprite> o, float x, float y, float w, float h, double f, Color c)
+        {
+            f = Math.Max(0, Math.Min(1, f));
+            Rect(o, x + w / 2, y + h / 2, w, h, Panel);
+            if (f > 0) Rect(o, x + (float)(w * f) / 2, y + h / 2, (float)(w * f), h, c);
+        }
+        public static string Trim(string t, int n) { return t == null ? "" : t.Length <= n ? t : t.Substring(0, n - 1) + "~"; }
+        public static string Pct(double f) { return (f * 100).ToString("0") + "%"; }
+        public static string Kg(double kg) { return kg >= 1e6 ? (kg / 1e6).ToString("0.0") + " kt" : kg >= 1e4 ? (kg / 1e3).ToString("0") + " t" : kg >= 1e3 ? (kg / 1e3).ToString("0.0") + " t" : kg.ToString("0") + " kg"; }
+        public static string Count(double n) { return n >= 1e6 ? (n / 1e6).ToString("0.0") + "M" : n >= 1e4 ? (n / 1e3).ToString("0") + "k" : n.ToString("0"); }
+        public static string Vol(double m3) { return m3 >= 100 ? m3.ToString("0") + " m3" : m3.ToString("0.0") + " m3"; }
+    }
+}

@@ -1,0 +1,4 @@
+*.exe
+sim/*.sprites
+sim/*.png
+bin64/
