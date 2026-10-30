@@ -20,6 +20,17 @@ class S {
     for (int i = 0; i < q.Length; i++) v.Quotas.Add(new View.Row { Name = q[i], Have = have[i], Target = tgt[i], Queued = qd[i] });
     v.Refineries.Add(new View.Row { Name = "Refinery 1", Text = "Platinum", Have = 48 }); v.Refineries.Add(new View.Row { Name = "Refinery 2", Text = "Iron", Have = 50 }); v.Refineries.Add(new View.Row { Name = "Basic Refinery", Text = "", Have = 0 });
     v.Reactors.Add(new View.Row { Name = "Large Reactor", Have = 50, Target = 50 }); v.Reactors.Add(new View.Row { Name = "Small Reactor", Have = 4.2, Target = 10 });
+    // ledger page: a real Ledger fed one simulated hour (uranium 6 kg/h out, steel 120/h in 30/h out, iron ore mined, ingots used)
+    var L = new Ledger(); double u = 54, st = 1100, ore = 30000, ing = 23000;
+    for (int k = 0; k <= 2160; k++) { double t = k * 100 / 60.0;
+      L.Observe(t, new Dictionary<string, double> { { "Ingot/Uranium", u }, { "Component/SteelPlate", st }, { "Ore/Iron", ore }, { "Ingot/Iron", ing }, { "Component/Motor", 40 + k / 216 } });
+      u -= 6.0 / 2160; st += 90.0 / 2160; ore += 18000.0 / 2160; ing -= 4000.0 / 2160; }
+    foreach (var k in L.Busiest(8)) { double i, o, h = k == "Ingot/Uranium" ? u : k == "Component/SteelPlate" ? st : k == "Ore/Iron" ? ore : k == "Ingot/Iron" ? ing : 50; L.Rate(k, out i, out o);
+      v.Ledger.Add(new View.Row { Name = Items.Display(k), Have = h, Target = i, Queued = o, Text = Layout.Hours(Ledger.Lasts(h, i, o)) }); }
+    double now = 3600; double fi, fo; L.Rate("Ingot/Uranium", out fi, out fo); v.FuelLasts = Layout.Hours(Ledger.Lasts(u, fi, fo)); v.LedgerHours = L.WindowHours;
+    L.Add(3480, 'S', "Ore/Iron", 2400, "Drill Ship Cargo", "Ores [Ore]"); L.Add(3540, 'R', "Ore/Platinum", 310, "Ores [Ore]", "Refinery 1");
+    L.Add(3560, 'F', "Ingot/Uranium", 12.5, "Ingots [Ingot]", "Small Reactor"); L.Add(3590, 'Q', "Component/Motor", 100, "", "Assembler 2");
+    for (int e = L.Events.Count - 1; e >= 0; e--) v.Events.Add(Layout.Ago(now - L.Events[e].T) + "  " + L.Events[e].Text());
     var lcd = new RectangleF(0, 0, 512, 512);               // LCD panel, 1:1
     var pb = new RectangleF(0, 96, 512, 320);              // the manager's own screen: 16:10 in a 512 texture
     for (int p = 0; p < Layout.Pages; p++) { Dump("lcd_p" + p, v, lcd, p); Dump("pb_p" + p, v, pb, p); }

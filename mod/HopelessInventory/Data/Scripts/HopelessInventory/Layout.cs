@@ -19,6 +19,9 @@ namespace HopelessInventory
         public readonly List<Row> Refineries = new List<Row>();    // Name, Text (ore), Have = fill %
         public readonly List<Row> Reactors = new List<Row>();      // Name, Have kg, Target kg
         public int Assemblers, AssemblersBusy, Moves, Orders, Blocked, Cycle;
+        public readonly List<Row> Ledger = new List<Row>();        // Name, Have, Target = IN/h, Queued = OUT/h, Text = lasts
+        public readonly List<string> Events = new List<string>();  // newest first
+        public double LedgerHours; public bool LedgerServer = true; public string FuelLasts = "";
         public string Note = "";
         public class Row { public string Name = "", Text = ""; public double Have, Target, Queued; }
     }
@@ -29,7 +32,7 @@ namespace HopelessInventory
         static Color Bg = new Color(6, 12, 24), Panel = new Color(14, 26, 46), Line = new Color(40, 110, 200), Txt = new Color(200, 225, 255),
             Dim = new Color(100, 130, 170), Ok = new Color(60, 200, 110), Warn = new Color(230, 180, 40), Bad = new Color(230, 70, 60);
 
-        public const int Pages = 3;
+        public const int Pages = 4;
 
         /// page 0 STOCK, 1 QUOTAS, 2 PRODUCTION. vp = the visible part of the surface texture.
         public static void Build(View v, RectangleF vp, int page, List<MySprite> o)
@@ -38,7 +41,7 @@ namespace HopelessInventory
             Rect(o, X + W / 2, Y + H / 2, W, H, Bg);
             Rect(o, X + W / 2, Y + 31 * s, W, 62 * s, Panel);
             Rect(o, X + W / 2, Y + 63 * s, W, 2 * s, Line);
-            string[] title = { "INVENTORY", "QUOTAS", "PRODUCTION" };
+            string[] title = { "INVENTORY", "QUOTAS", "PRODUCTION", "LEDGER" };
             Text(o, title[page % Pages], X + 14 * s, Y + 8 * s, 0.8f * s, Txt, TextAlignment.LEFT);
             Color sc = v.State == "ACTIVE" ? Ok : v.State == "STANDBY" ? Warn : Bad;
             Text(o, v.State, X + W - 14 * s, Y + 8 * s, 0.6f * s, sc, TextAlignment.RIGHT);
@@ -48,7 +51,8 @@ namespace HopelessInventory
             {
                 case 0: Stock(v, o, X, y, W, s); break;
                 case 1: Quota(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
-                default: Production(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                case 2: Production(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
+                default: LedgerPage(v, o, X, y, W, H - (y - Y) - 30 * s, s); break;
             }
             // footer: what the manager did in its last cycle (probe)
             Rect(o, X + W / 2, Y + H - 14 * s, W, 28 * s, Panel);
@@ -130,15 +134,53 @@ namespace HopelessInventory
             int e = name.IndexOf(']', i); if (e < 0) return 0;
             int n; return int.TryParse(name.Substring(i + 11, e - i - 11), out n) && n >= 0 ? n : 0;
         }
-        /// A screen named with QUOTAS / PRODUCTION / STOCK keeps that page; others rotate (each one a page ahead). PURE.
+        /// A screen named with QUOTAS / PRODUCTION / STOCK / LEDGER keeps that page; others rotate (each one a page ahead). PURE.
         public static int PageFor(string name, int rotating)
         {
             string n = name.ToUpperInvariant();
             if (n.Contains("QUOTA")) return 1;
             if (n.Contains("PRODUCTION")) return 2;
             if (n.Contains("STOCK")) return 0;
+            if (n.Contains("LEDGER")) return 3;
             return rotating % Layout.Pages;
         }
+
+        static void LedgerPage(View v, List<MySprite> o, float X, float y, float W, float room, float s)
+        {
+            float yEnd = y + room;
+            Text(o, "LAST " + (v.LedgerHours >= 0.95 ? "HOUR" : (v.LedgerHours * 60).ToString("0") + " MIN") + (v.FuelLasts.Length > 0 ? "     URANIUM LASTS " + v.FuelLasts : ""), X + 14 * s, y, 0.45f * s, Txt, TextAlignment.LEFT);
+            y += 24 * s;
+            Text(o, "ITEM", X + 14 * s, y, 0.38f * s, Dim, TextAlignment.LEFT);
+            Text(o, "STOCK", X + W * 0.52f, y, 0.38f * s, Dim, TextAlignment.RIGHT);
+            Text(o, "IN/h", X + W * 0.67f, y, 0.38f * s, Dim, TextAlignment.RIGHT);
+            Text(o, "OUT/h", X + W * 0.82f, y, 0.38f * s, Dim, TextAlignment.RIGHT);
+            Text(o, "LASTS", X + W - 14 * s, y, 0.38f * s, Dim, TextAlignment.RIGHT);
+            y += 20 * s;
+            int rows = Math.Max(1, (int)((room * 0.55f - 44 * s) / (22 * s)));          // the top half: rates
+            if (v.Ledger.Count == 0) { Text(o, v.LedgerHours < 2.0 / 60 ? "measuring (needs 2 minutes)" : "nothing came in or went out", X + 14 * s, y, 0.4f * s, Dim, TextAlignment.LEFT); y += 22 * s; }
+            for (int i = 0; i < v.Ledger.Count && i < rows; i++)
+            {
+                var r = v.Ledger[i]; bool low = r.Text != "-" && !r.Text.StartsWith("> ") && r.Text.EndsWith("h") && Lt(r.Text, 2);
+                Text(o, Trim(r.Name, 16), X + 14 * s, y, 0.4f * s, Txt, TextAlignment.LEFT);
+                Text(o, Count(r.Have), X + W * 0.52f, y, 0.4f * s, Txt, TextAlignment.RIGHT);
+                Text(o, r.Target > 0 ? "+" + Count(r.Target) : "-", X + W * 0.67f, y, 0.4f * s, r.Target > 0 ? Ok : Dim, TextAlignment.RIGHT);
+                Text(o, r.Queued > 0 ? "-" + Count(r.Queued) : "-", X + W * 0.82f, y, 0.4f * s, r.Queued > 0 ? Warn : Dim, TextAlignment.RIGHT);
+                Text(o, r.Text, X + W - 14 * s, y, 0.4f * s, low ? Bad : Dim, TextAlignment.RIGHT);
+                y += 22 * s;
+            }
+            y += 8 * s;
+            Text(o, "RECENT" + (v.LedgerServer ? "" : " (kept by the server)"), X + 14 * s, y, 0.4f * s, Dim, TextAlignment.LEFT); y += 20 * s;
+            for (int i = 0; i < v.Events.Count; i++)
+            {
+                if (y + 19 * s > yEnd) break;
+                Text(o, Trim(v.Events[i], 64), X + 14 * s, y, 0.36f * s, i == 0 ? Txt : Dim, TextAlignment.LEFT);
+                y += 19 * s;
+            }
+            if (v.Events.Count == 0) Text(o, v.LedgerServer ? "no moves or orders yet" : "", X + 14 * s, y, 0.36f * s, Dim, TextAlignment.LEFT);
+        }
+        static bool Lt(string hours, double max) { double h; return double.TryParse(hours.TrimEnd('h'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out h) && h < max; }
+        public static string Hours(double h) { return double.IsInfinity(h) || h > 999 ? "-" : h >= 10 ? h.ToString("0") + "h" : h.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "h"; }
+        public static string Ago(double sec) { return sec < 60 ? sec.ToString("0") + "s" : sec < 3600 ? (sec / 60).ToString("0") + "m" : (sec / 3600).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "h"; }
 
         static double Ratio(View.Row r) { return r.Target > 0 ? r.Have / r.Target : 1; }
 

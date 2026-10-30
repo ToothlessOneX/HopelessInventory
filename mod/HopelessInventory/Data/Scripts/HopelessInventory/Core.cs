@@ -78,6 +78,14 @@ namespace HopelessInventory
             if (t.Equals("Bottle", StringComparison.OrdinalIgnoreCase)) t = "OxygenContainerObject";
             return t + "/" + s;
         }
+        /// Name for screens: ore and ingots say which ("Iron Ore", "Iron Ingot"); ice, stone gravel stay short.
+        public static string Display(string key)
+        {
+            string t = TypeOf(key), sub = SubOf(key);
+            if (t == "Ore") return sub == "Ice" || sub == "Stone" ? sub : sub + " Ore";
+            if (t == "Ingot") return sub == "Stone" ? "Gravel" : sub + " Ingot";
+            return sub;
+        }
         public static string QuotaName(string key) { return TypeOf(key) == "Component" ? SubOf(key) : key; }
     }
 

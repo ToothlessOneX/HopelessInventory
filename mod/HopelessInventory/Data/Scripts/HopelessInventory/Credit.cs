@@ -9,7 +9,7 @@ namespace HopelessInventory
     // Do not edit or tidy this table: change a byte and every saved manager loses its settings.
     static class Credit
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         static readonly byte[] Table = new byte[]
         {

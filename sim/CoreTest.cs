@@ -20,6 +20,7 @@ class T {
     C(Items.Targets(Cat.Ice).SequenceEqual(new[] { Cat.Ice, Cat.Ore }) && Items.Targets(Cat.Bottle).SequenceEqual(new[] { Cat.Bottle, Cat.Tool }), "ice falls back to [Ore], bottles to [Tool]");
     C(Items.QuotaKey("SteelPlate") == "Component/SteelPlate" && Items.QuotaKey("Ammo/NATO_25x184mm") == "AmmoMagazine/NATO_25x184mm" && Items.QuotaName("Component/Motor") == "Motor", "quota names");
 
+    C(Items.Display("Ore/Iron") == "Iron Ore" && Items.Display("Ingot/Iron") == "Iron Ingot" && Items.Display("Ore/Ice") == "Ice" && Items.Display("Ingot/Stone") == "Gravel" && Items.Display("Component/Motor") == "Motor", "screen names tell ore and ingot apart");
     // ---- config
     bool found; var c0 = Config.Parse("", out found);
     C(!found && c0.Sort && c0.Quotas && c0.Refineries && c0.Reactors && c0.Screens && !c0.DockedShips, "empty Custom Data: every feature on (docked ships off)");
@@ -88,7 +89,7 @@ class T {
 
     // ---- screens
     C(Layout.SurfaceIndex("Cockpit [Inventory:2]") == 2 && Layout.SurfaceIndex("LCD [Inventory]") == 0 && Layout.SurfaceIndex("x [Inventory:abc]") == 0, "surface index from the name");
-    C(Layout.PageFor("LCD [Inventory] Quotas", 0) == 1 && Layout.PageFor("LCD [Inventory] production", 0) == 2 && Layout.PageFor("LCD [Inventory]", 4) == 1, "fixed pages by name, others rotate");
+    C(Layout.PageFor("LCD [Inventory] Quotas", 0) == 1 && Layout.PageFor("LCD [Inventory] production", 0) == 2 && Layout.PageFor("LCD [Inventory]", 5) == 1 && Layout.PageFor("x [Inventory] Ledger", 0) == 3, "fixed pages by name (incl. LEDGER), others rotate over 4 pages");
     Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAIL");
   }
 }

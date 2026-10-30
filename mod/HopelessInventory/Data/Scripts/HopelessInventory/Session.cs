@@ -29,6 +29,13 @@ namespace HopelessInventory
             s_all.Clear();
         }
 
+        /// World save: the server writes every manager's ledger into the world's storage.
+        public override void SaveData()
+        {
+            if (!IsServer) return;
+            foreach (var m in s_all) m.SaveLedger();
+        }
+
         public static void Register(InventoryManager m) { if (!s_all.Contains(m)) s_all.Add(m); }
         public static void Unregister(InventoryManager m) { s_all.Remove(m); }
 
@@ -49,6 +56,16 @@ namespace HopelessInventory
         {
             if (text == null || !text.StartsWith("/hinv", StringComparison.OrdinalIgnoreCase)) return;
             send = false;
+            if (text.Trim().EndsWith("ledger", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var m in s_all)
+                {
+                    double now = InventoryManager.Now;
+                    MyAPIGateway.Utilities.ShowMessage("Ledger", (m.Block != null ? m.Block.CubeGrid.DisplayName : "?") + ": " + m.L.Events.Count + " events, rates over " + (m.L.WindowHours * 60).ToString("0") + " min");
+                    for (int e = Math.Max(0, m.L.Events.Count - 10); e < m.L.Events.Count; e++) MyAPIGateway.Utilities.ShowMessage("Ledger", Layout.Ago(now - m.L.Events[e].T) + " ago: " + m.L.Events[e].Text());
+                }
+                return;
+            }
             MyAPIGateway.Utilities.ShowMessage("Inventory", Credit.Banner() + ": " + s_all.Count + " manager(s) on this machine; moved " + InventoryManager.TotalMoves
                 + ", queued " + InventoryManager.TotalOrders + ", blocked " + InventoryManager.TotalBlocked + ", screen frames " + Screens.Frames);
             foreach (var m in s_all)

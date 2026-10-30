@@ -32,6 +32,10 @@ namespace HopelessInventory
         public readonly View V = new View();
         int m_cycle; bool m_ready; int m_errors; string m_lastErr = "";
         public bool Active;
+        public Ledger L = new Ledger();
+        public int LedgerBad; public string LedgerFile { get { return "ledger_" + Block.EntityId + ".txt"; } }
+        /// The game clock in seconds: GameDateTime = start date + ElapsedGameTime, which the world save keeps (measured).
+        public static double Now { get { return MyAPIGateway.Session.GameDateTime.Ticks / 1e7; } }
         public static int TotalMoves, TotalOrders, TotalBlocked, Reorders, ReorderFails;
 
         // the scan, rebuilt every cycle
@@ -61,6 +65,7 @@ namespace HopelessInventory
             Block = Entity as IMyTerminalBlock;
             if (Block == null || Block.CubeGrid == null || Block.CubeGrid.Physics == null) return;   // projection
             Session.Register(this);
+            if (Session.IsServer) LoadLedger();
             Block.AppendingCustomInfo += Info;
             m_ready = true;
             NeedsUpdate |= MyEntityUpdateEnum.EACH_100TH_FRAME;
@@ -71,6 +76,29 @@ namespace HopelessInventory
         {
             Session.Unregister(this);
             if (Block != null) Block.AppendingCustomInfo -= Info;
+        }
+
+        void LoadLedger()
+        {
+            try
+            {
+                if (!MyAPIGateway.Utilities.FileExistsInWorldStorage(LedgerFile, typeof(InventoryManager))) { Credit.Log("manager " + Id + ": new ledger"); return; }
+                using (var r = MyAPIGateway.Utilities.ReadFileInWorldStorage(LedgerFile, typeof(InventoryManager))) L = Ledger.Load(r.ReadToEnd(), out LedgerBad);
+                Credit.Log("manager " + Id + ": ledger loaded, " + L.Events.Count + " events, " + L.In.Count + "/" + L.Out.Count + " item totals" + (LedgerBad > 0 ? ", " + LedgerBad + " bad line(s) skipped" : ""));
+            }
+            catch (Exception e) { Credit.Log("manager " + Id + ": ledger load failed: " + e.Message); }
+        }
+
+        public void SaveLedger()
+        {
+            if (!Session.IsServer || Block == null) return;
+            try
+            {
+                string t = L.Save();
+                using (var w = MyAPIGateway.Utilities.WriteFileInWorldStorage(LedgerFile, typeof(InventoryManager))) w.Write(t);
+                Credit.Log("manager " + Id + ": ledger saved, " + L.Events.Count + " events, " + t.Length + " chars");
+            }
+            catch (Exception e) { Credit.Log("manager " + Id + ": ledger save failed: " + e.Message); }
         }
 
         public string Id { get { return Block != null ? Block.CustomName + " [" + Block.EntityId + "]" : "?"; } }
@@ -100,6 +128,7 @@ namespace HopelessInventory
             }
             long t0 = DateTime.UtcNow.Ticks;
             Scan();
+            L.Observe(Now, m_stock);
             Active = Session.ActiveFor(this) == this;
             V.Cycle = m_cycle; V.State = !Block.IsWorking ? "OFF" : Active ? "ACTIVE" : "STANDBY";
             V.Note = V.State == "STANDBY" ? "another manager runs this ship" : V.State == "OFF" ? "manager off or not working" : "";
@@ -265,10 +294,10 @@ namespace HopelessInventory
             return any;
         }
 
-        int Run(List<Move> moves, string what)
+        int Run(List<Move> moves, string what, char kind)
         {
-            int ok = 0;
-            foreach (var m in moves) if (Do(m)) ok++;
+            int ok = 0; double t = Now;
+            foreach (var m in moves) if (Do(m)) { ok++; L.Add(t, kind, m.Key, m.Amount, m_inv[m.From].Box.Name, m_inv[m.To].Box.Name); }
             if (moves.Count > 0) Credit.Log("manager " + Id + " " + what + ": " + ok + " of " + moves.Count + " move(s) done" + (V.Blocked > 0 ? ", " + V.Blocked + " blocked by conveyors" : "")
                 + " (first: " + Describe(moves[0]) + ")");
             return ok;
@@ -279,7 +308,7 @@ namespace HopelessInventory
         void Sort()
         {
             var boxes = Boxes(i => i.K == Kind.Cargo || i.K == Kind.Source);
-            Run(Plan.Sort(boxes, Vol, Whole, 30), "sort");
+            Run(Plan.Sort(boxes, Vol, Whole, 30), "sort", 'S');
         }
 
         void Reactors()
@@ -291,7 +320,7 @@ namespace HopelessInventory
             if (fuel == null) return;
             var target = new double[reactors.Count]; int n = 0;
             foreach (var i in m_inv) if (i.K == Kind.Reactor) target[n++] = i.B.CubeGrid.GridSizeEnum == MyCubeSize.Large ? Cfg.FuelLarge : Cfg.FuelSmall;
-            Run(Plan.Fuel(fuel, reactors, target, cargo, 20), "reactor fuel");
+            Run(Plan.Fuel(fuel, reactors, target, cargo, 20), "reactor fuel", 'F');
         }
 
         static readonly List<VRage.Game.ModAPI.Ingame.MyItemType> s_types = new List<VRage.Game.ModAPI.Ingame.MyItemType>();
@@ -320,7 +349,7 @@ namespace HopelessInventory
                 var bp = IngotBp(o); if (bp == null) return false;
                 var rf = m_inv[boxId].B as IMyRefinery; return rf != null && rf.CanUseBlueprint(bp);
             };
-            Run(Plan.Refine(order, refs, cargo, can, Vol, 20), "refineries");
+            Run(Plan.Refine(order, refs, cargo, can, Vol, 20), "refineries", 'R');
             // the refinery works its input from slot 0 (measured: MyRefinery.RebuildQueue walks the input in order)
             foreach (var i in refInv)
             {
@@ -348,6 +377,7 @@ namespace HopelessInventory
                 foreach (var r in bp.Results) if (Items.Key(r.Id.TypeId.ToString(), r.Id.SubtypeName) == o.Key) per = Math.Max(1e-6, (double)r.Amount);
                 double runs = Math.Ceiling(o.Amount / per);
                 m_asm[o.Assembler].AddQueueItem(bp, (MyFixedPoint)runs);
+                L.Add(Now, 'Q', o.Key, runs * per, "", m_asm[o.Assembler].CustomName);
                 n++; V.Orders++; TotalOrders++;
             }
             if (n > 0) Credit.Log("manager " + Id + " quotas: " + n + " order(s) queued (first: " + orders[0].Amount + " " + Items.SubOf(orders[0].Key) + " on '" + m_asm[orders[0].Assembler].CustomName + "')");
@@ -383,6 +413,21 @@ namespace HopelessInventory
                     double h = 0; foreach (var kv in i.Box.Items) h += kv.Value;
                     V.Reactors.Add(new View.Row { Name = i.Box.Name, Have = h, Target = i.B.CubeGrid.GridSizeEnum == MyCubeSize.Large ? Cfg.FuelLarge : Cfg.FuelSmall });
                 }
+            // ledger page
+            V.Ledger.Clear(); V.Events.Clear(); V.LedgerHours = L.WindowHours; V.LedgerServer = Session.IsServer;
+            foreach (var k in L.Busiest(8))
+            {
+                double i, o, h; L.Rate(k, out i, out o); m_stock.TryGetValue(k, out h);
+                V.Ledger.Add(new View.Row { Name = Items.Display(k), Have = h, Target = i, Queued = o, Text = Layout.Hours(Ledger.Lasts(h, i, o)) });
+            }
+            double now = Now;
+            for (int e = L.Events.Count - 1; e >= 0 && V.Events.Count < 8; e--) V.Events.Add(Layout.Ago(now - L.Events[e].T) + "  " + L.Events[e].Text());
+            V.FuelLasts = "";
+            if (m_rea.Count > 0)
+            {
+                string fk = FuelKey(m_rea[0]); double fi, fo, fh = 0;
+                if (fk != null) { m_stock.TryGetValue(fk, out fh); V.FuelLasts = L.Rate(fk, out fi, out fo) ? Layout.Hours(Ledger.Lasts(fh, fi, fo)) : "measuring"; }
+            }
             V.Assemblers = m_asm.Count; V.AssemblersBusy = 0; foreach (var a in m_asm) if (!a.IsQueueEmpty) V.AssemblersBusy++;
         }
 
@@ -394,6 +439,7 @@ namespace HopelessInventory
             sb.Append("Assemblers ").Append(m_asm.Count).Append(", refineries ").Append(m_ref.Count).Append(", reactors ").Append(m_rea.Count).Append(", [Inventory] screens ").Append(m_screens.Count).Append('\n');
             sb.Append("Last cycle: moved ").Append(V.Moves).Append(", queued ").Append(V.Orders).Append(", blocked ").Append(V.Blocked).Append('\n');
             sb.Append("Features: ").Append(Cfg.Sort ? "sort " : "").Append(Cfg.Quotas ? "quotas " : "").Append(Cfg.Refineries ? "refineries " : "").Append(Cfg.Reactors ? "reactors " : "").Append(Cfg.Screens ? "screens" : "").Append('\n');
+            sb.Append("Ledger: ").Append(L.Events.Count).Append(" events, ").Append(L.In.Count + L.Out.Count).Append(" item totals, rates over ").Append((L.WindowHours * 60).ToString("0")).Append(" min").Append(Session.IsServer ? "" : " (this machine only)").Append('\n');
             if (Cfg.Problems.Count > 0) sb.Append("Custom Data problems: ").Append(string.Join("; ", Cfg.Problems)).Append('\n');
             if (m_errors > 0) sb.Append("Errors: ").Append(m_errors).Append(" (last: ").Append(m_lastErr).Append(")\n");
             sb.Append("Tags: [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc] on cargo; [Lock] = never touched; [NoAuto] on assemblers, refineries, reactors; [Inventory] on screens.\n");

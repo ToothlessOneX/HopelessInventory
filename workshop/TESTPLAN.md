@@ -1,4 +1,4 @@
-# Hopeless Inventory v0.1.0 -- in-game test plan
+# Hopeless Inventory v0.2.0 -- in-game test plan
 
 Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refineries, a reactor, an LCD.
 
@@ -13,3 +13,10 @@ Setup: a base with conveyors, 3+ cargo containers, 1-2 assemblers, 1-2 refinerie
 9. A second manager on the same ship. PASS: it shows STANDBY; only one does the work.
 10. Chat "/hinv". PASS: one line per manager with state and counts.
 11. Custom Data: set Sort=false. PASS: sorting stops; others go on. A bad line shows under "Custom Data problems" in the detail panel.
+
+## v0.2.0 ledger
+12. Let the base run 3+ minutes with an assembler working. PASS: the LEDGER page lists items with IN/h and OUT/h (e.g. steel plates IN, iron ingots OUT); "measuring" before 2 minutes.
+13. Sort something. PASS: RECENT shows "sorted N <item> <from> > <to>"; "/hinv ledger" lists it.
+14. Reactor running with uranium in cargo, 10+ minutes. PASS: "URANIUM LASTS ...h" on the LEDGER page.
+15. Save the world, quit, load. PASS: log "ledger saved, N events" then "ledger loaded, N events"; RECENT keeps the old events; the reload adds no big OUT.
+16. Detail panel shows "Ledger: N events, ... item totals, rates over M min".
