@@ -5,7 +5,6 @@ class V7 {
   static int fails; static void C(bool ok, string w) { Console.WriteLine((ok ? "PASS " : "FAIL ") + w); if (!ok) fails++; }
   static KeyValuePair<string, double> P(string k, double v) { return new KeyValuePair<string, double>(k, v); }
   static void Main() {
-    Credit.Sink = s => { };
     bool found;
     // every terminal setting: written by CfgEdit, read back by Config.Parse, with no problem
     string cd = "keep this line\n" + Config.Defaults().Write();

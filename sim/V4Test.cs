@@ -5,7 +5,6 @@ class V4 {
   static KeyValuePair<string, double> P(string k, double v) { return new KeyValuePair<string, double>(k, v); }
   static Box B(int id, string name, double free) { var b = new Box { Id = id, Name = name, Free = free }; b.Tags.AddRange(Items.TagsOf(name)); return b; }
   static void Main() {
-    Credit.Sink = s => { };
     Func<string, double> vol = k => k.StartsWith("Ore/") ? 0.00037 : 0.008; Func<string, bool> whole = k => k.StartsWith("Component/");
     // unload: ore + ice from the ship; components stay
     var ship = new List<Box> { B(10, "Drill ship cargo", 0) }; ship[0].Items["Ore/Iron"] = 1000; ship[0].Items["Ore/Ice"] = 500; ship[0].Items["Component/SteelPlate"] = 30;

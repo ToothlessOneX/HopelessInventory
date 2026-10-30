@@ -1293,7 +1293,7 @@ namespace HopelessInventory
                 string n; m_shipNote.TryGetValue(sh.Key, out n);
                 V.Extra.Add((n != null && n.StartsWith("!") ? "!" : "") + "DOCKED " + Layout.Trim(sh.Name, 16) + "  " + (n != null ? n.TrimStart('!') : sh.Boxes + " box(es)" + (sh.LoadText != null ? ", [Load] list" : "") + (sh.NoUnload ? ", [NoUnload]" : "")));
             }
-            // PLAN page: gas rows, then the text (View.FillPlan, PURE, shared with the preview)
+            // PLAN page: gas rows, then the text (View.FillPlan, PURE)
             V.Gas.Clear();
             if (Cfg.Gas)
             {

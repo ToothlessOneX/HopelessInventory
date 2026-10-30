@@ -1,6 +1,6 @@
 // Hopeless Inventory -- Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 //
-// PURE logic: no game types here, so every rule is tested off the game (sim/CoreTest.cs).
+// PURE logic: no game types here.
 // Item keys are "Type/Subtype" with the MyObjectBuilder_ prefix removed, e.g. "Component/SteelPlate".
 using System;
 using System.Collections.Generic;

@@ -48,10 +48,8 @@ namespace HopelessInventory
         /// The CustomData section that holds the manager's settings.
         public static string Section { get { return Prefix; } }
 
-        public static Action<string> Sink;
         public static void Log(string msg)
         {
-            if (Sink != null) { Sink("[" + Prefix + "] " + msg); return; }     // tests off the game
             try { MyLog.Default.WriteLineAndConsole("[" + Prefix + "] " + msg); } catch { }
         }
 

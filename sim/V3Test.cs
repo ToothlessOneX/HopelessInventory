@@ -4,7 +4,6 @@ class V3 {
   static int fails; static void C(bool ok, string w) { Console.WriteLine((ok ? "PASS " : "FAIL ") + w); if (!ok) fails++; }
   static KeyValuePair<string, double> P(string k, double v) { return new KeyValuePair<string, double>(k, v); }
   static void Main() {
-    Credit.Sink = s => { };
     // vanilla prerequisites (Blueprints.sbc): Motor = 20 Iron + 5 Nickel; SteelPlate = 21 Iron; Computer = 0.5 Iron + 0.2 Silicon
     Func<string, List<KeyValuePair<string, double>>> per = k =>
       k == "Component/Motor" ? new List<KeyValuePair<string, double>> { P("Ingot/Iron", 20), P("Ingot/Nickel", 5) } :

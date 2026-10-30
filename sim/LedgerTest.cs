@@ -4,7 +4,6 @@ class LT {
   static int fails; static void C(bool ok, string w) { Console.WriteLine((ok ? "PASS " : "FAIL ") + w); if (!ok) fails++; }
   static Dictionary<string, double> D(params object[] a) { var d = new Dictionary<string, double>(); for (int i = 0; i < a.Length; i += 2) d[(string)a[i]] = Convert.ToDouble(a[i + 1]); return d; }
   static void Main() {
-    Credit.Sink = s => { };
     var L = new Ledger();
     L.Observe(1000, D("Ingot/Iron", 500, "Component/SteelPlate", 100));
     C(L.In.Count == 0 && L.Out.Count == 0, "first scan only sets the base");

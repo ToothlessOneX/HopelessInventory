@@ -9,7 +9,6 @@ class T {
     for (int i = 0; i < items.Length; i += 2) b.Items[(string)items[i]] = Convert.ToDouble(items[i + 1]); return b; }
 
   static void Main() {
-    Credit.Sink = s => { };
     // ---- items and tags
     C(Items.CatOf("Ore/Iron") == Cat.Ore && Items.CatOf("Ore/Ice") == Cat.Ice && Items.CatOf("Ingot/Iron") == Cat.Ingot, "ore / ice / ingot categories");
     C(Items.CatOf("Component/SteelPlate") == Cat.Component && Items.CatOf("PhysicalGunObject/Welder4Item") == Cat.Tool && Items.CatOf("AmmoMagazine/NATO_25x184mm") == Cat.Ammo, "component / tool / ammo");

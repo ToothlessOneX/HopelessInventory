@@ -12,7 +12,7 @@ def block(size, model, screens, comps, bt, destroy):
             </Id>
             <DisplayName>Inventory Manager</DisplayName>
             <Icon>Textures\\GUI\\Icons\\HopelessInventoryManager.dds</Icon>
-            <Description>Hopeless Engineering inventory computer. Sorts cargo into containers tagged [Ore] [Ice] [Ingot] [Component] [Tool] [Ammo] [Bottle] [Misc], keeps stock quotas with the assemblers, feeds the refineries by priority and keeps the reactors fuelled. Shows it on its screen and on screens named [Inventory]. Settings are in Custom Data, all on by default. by David Mulkey (Hopeless Engineering)</Description>
+            <Description>Hopeless Engineering inventory computer. Sorts cargo into tagged containers, keeps quotas with the assemblers, feeds refineries, reactors, generators and guns, unloads and restocks docked ships, keeps a ledger and shows it all on its touch screen. Settings in the terminal or Custom Data, all on by default. Chat: /hinv. by David Mulkey (Hopeless Engineering)</Description>
             <CubeSize>{size}</CubeSize>
             <BlockTopology>TriangleMesh</BlockTopology>
             <Size x="1" y="1" z="1" />

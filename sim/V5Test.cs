@@ -4,7 +4,6 @@ using System; using System.Collections.Generic; using System.Linq; using Hopeles
 class V5 {
   static int fails; static void C(bool ok, string w) { Console.WriteLine((ok ? "PASS " : "FAIL ") + w); if (!ok) fails++; }
   static void Main(string[] a) {
-    Credit.Sink = s => { };
     // screen quad: large block (half 1.25 m). Centre of the quad, seen from 2 m in front along its normal.
     double h = 1.25; Vector3D tl = ScreenQuad.TL * h, tr = ScreenQuad.TR * h, bl = ScreenQuad.BL * h;
     Vector3D c = (tr + bl) * 0.5, nOut = Vector3D.Normalize(Vector3D.Cross(bl - tl, tr - tl));

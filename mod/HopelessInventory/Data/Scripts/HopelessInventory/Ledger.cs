@@ -1,6 +1,6 @@
 // Hopeless Inventory -- Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 //
-// THE LEDGER. PURE (no game types): tested off the game in sim/LedgerTest.cs.
+// THE LEDGER. PURE (no game types).
 // 1 Events: every move and assembler order the manager makes (time, kind, item, amount, from, to); last MaxEvents.
 // 2 In / out: each scan's stock is compared with the last one. A rise is IN (made, mined, ground, docked in),
 //   a fall is OUT (used, welded, removed). Moves inside the ship change nothing, so they never count.

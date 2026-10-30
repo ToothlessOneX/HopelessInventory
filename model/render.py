@@ -83,6 +83,15 @@ def shot(dirv, name):
     cam.location = tuple(dirv.normalized() * size * float(os.environ.get("DIST", "3.6")))
     cam.rotation_euler = (mathutils.Vector((0, 0, 0)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.render.filepath = os.path.join(OUT, name); bpy.ops.render.render(write_still=True)
+if len(argv) > 3 and argv[3] == "thumb":
+    # Workshop thumbnail render: transparent, large, more samples (composed with the title by make_thumb.py)
+    scene.render.film_transparent = True; scene.render.resolution_x = scene.render.resolution_y = 1024
+    scene.cycles.samples = int(os.environ.get("SAMPLES", "160")); cam.data.lens = 60
+    wb = [ob.matrix_world @ mathutils.Vector(c) for c in ob.bound_box]; tgt = sum(wb, mathutils.Vector()) / 8
+    dirv = (front * 1.0 + side * float(os.environ.get("SIDE", "0.12")) + up * float(os.environ.get("UP", "0.38"))).normalized()
+    cam.location = tuple(tgt + dirv * size * float(os.environ.get("DIST", "3.6")))
+    cam.rotation_euler = (tgt - mathutils.Vector(cam.location)).to_track_quat("-Z", "Y").to_euler()
+    scene.render.filepath = os.path.join(OUT, "thumb_render.png"); bpy.ops.render.render(write_still=True); sys.exit(0)
 if len(argv) > 3 and argv[3] == "icon":
     scene.render.film_transparent = True; scene.render.resolution_x = scene.render.resolution_y = 512
     cam.data.lens = 72

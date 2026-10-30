@@ -2,7 +2,7 @@
 //
 // TERMINAL CONTROLS on the Inventory Manager (K menu): an on/off box or a slider for every setting in Setting.All,
 // and a quota list with - / + / urgent / add. Every control writes the manager's Custom Data (CfgEdit / QuotaEdit,
-// PURE and tested), so Custom Data stays the one place the settings live and it syncs to the server by itself.
+// PURE), so Custom Data stays the one place the settings live and it syncs to the server by itself.
 using System;
 using System.Collections.Generic;
 using System.Text;

@@ -1,7 +1,6 @@
 // Hopeless Inventory -- Copyright (c) 2026 David Mulkey, Hopeless Engineering. All rights reserved.
 //
-// Screen layout. PURE: View in, sprites out. The game draws these sprites; sim/ScreenDump.cs writes the same
-// sprites to files so the previews are rendered from this exact code.
+// Screen layout. PURE: View in, sprites out.
 using System;
 using System.Collections.Generic;
 using VRage.Game.GUI.TextPanel;

@@ -5,7 +5,6 @@ class V6 {
   static KeyValuePair<string, double> P(string k, double v) { return new KeyValuePair<string, double>(k, v); }
   static Box B(int id, string name, double cap, double used) { var b = new Box { Id = id, Name = name, Cap = cap, Free = cap - used }; b.Tags.AddRange(Items.TagsOf(name)); return b; }
   static void Main() {
-    Credit.Sink = s => { };
     Func<string, double> vol = k => k.StartsWith("Ore/") ? 0.00037 : 0.008; Func<string, bool> whole = k => k.StartsWith("Component/");
     // balance: two [Ore] boxes 15.6 m3, one full of iron ore (14 m3), one empty; a [Component] box alone; an untagged box
     var bx = new List<Box> { B(0, "Ore 1 [Ore]", 15.625, 14), B(1, "Ore 2 [Ore]", 15.625, 0), B(2, "Parts [Component]", 15.625, 15), B(3, "Cargo", 15.625, 15) };
